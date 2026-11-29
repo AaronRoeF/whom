@@ -302,31 +302,30 @@ file, and nothing private.
 
 | Choice | You get | It costs |
 |---|---|---|
-| A file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale. Every line is dated, and you decide how often the file is refreshed. A tool such as exo-mesh rebuilds its lines on that schedule and writes `fresh_until`, the date after which the file should be refreshed before anyone relies on it |
-| Markdown, not JSON | People can read and edit it. Models read and write it natively, and it is about 45% fewer characters than the same record as JSON | No schema validator, so there is a strict line format and a linter |
-| One file per person, not per thread | Context follows the person across channels | Something three people agreed is recorded per person |
-| A source and date on every line | Any claim can be checked | Longer lines |
-| Both people's words for a Mutual entry | Nothing counts as agreed on the strength of your own email | Some entries stay `proposed` until their words are on record |
-| Mutual entries replaced, not edited | The history of what you agreed. What follows from an entry is an Open line that points at it with `from M2`. A kept promise moves to History as a `Kept:` line, and the entry is marked `done` when what you agreed has happened | Files grow |
-| Labels in Who, not a schema | Any facet of a person fits without a format change. vCard (`X-` properties) and JSContact (vendor-prefixed properties) extend the same way | Readers must tolerate labels they do not know |
+| Both people's words for a Mutual entry | Nothing counts as agreed on your word alone | Some entries stay `proposed` until the other person's words are on record |
+| Kept by you, on your machine | Nobody else holds your notes about the people in your life | Syncing between your own devices is up to you |
 | A named Private section | Sensitive notes live in the same file and are never handed to a program | You have to put them there |
-| A tool that cannot tell who you mean says so | Ask about someone it has nothing on and you get `identity: unknown`. Ask for "Dana" when there are two and you get `identity: ambiguous` and both names back. It never picks one for you | A reader has to handle those two answers |
-| The caller sets the size | A tool says how many characters it can take (`max_chars`). The least useful lines are dropped first (old log entries, finished items) and what is still open between you is kept until last. The order is fixed, so two tools cut the same way | The order is a judgement |
-| `quotes: no` | A record with none of the other person's words | A drier record |
-| `unconfirmed` on any line | A line a program wrote and you have not confirmed is marked, in Who, History or Open. What you confirmed is kept apart from what a program found | A longer line |
-| `Next:` lines | A program can suggest the best next action. It writes the suggestion as a `Next:` line in History and marks it `unconfirmed`, so it is not read as something you said | A suggestion can be wrong. The next refresh replaces it unless you remove the mark |
+| One file per person, not per thread | What you know about someone follows them across email, texts and calendar | Something three people agreed is recorded in each person's file |
+| It never guesses who you mean | Ask about someone it has nothing on and you get `identity: unknown`. Ask for "Dana" when there are two and you get both names back | A reader has to handle those two answers |
+| `unconfirmed` on any line | What a program found is marked apart from what you confirmed | A longer line |
+| `Next:` lines | A program can suggest the best next action, marked `unconfirmed` so nobody reads it as something you said | A suggestion can be wrong. The next refresh replaces it unless you remove the mark |
+| Mutual entries replaced, not edited | You keep the history of what you agreed. An Open line points at the entry it came from with `from M2` | Files grow |
+| A file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale. Every line is dated, and `fresh_until` says when to refresh |
+| Markdown, not JSON | People and models read and edit it, in about 45% fewer characters than the same record as JSON | No schema validator, so the line format is strict and there is a linter |
+| A source and a date on every line | Any line can be checked | Longer lines |
+| The caller sets the size | It fits any prompt. The least useful lines go first and what is still open between you goes last, in a fixed order, so two tools cut the same way | The order is a judgment call |
 
-**Why a file, not a live lookup.** A live lookup queries every system and
-has a model summarise the results, on every request. It is slow, it costs
-money each time, the summary varies, and a wrong summary cannot be
-corrected. What one person said they will do, and what two people agreed,
-happens once, on a date, with evidence. Record it once. Live sources still
-feed the file: a program refreshes the parts it owns.
+**Why a file, not a live lookup?** A live lookup asks every system and has a
+model summarize the answers, on every request. That's slow, it costs money
+each time, the summary changes from one request to the next, and you can't
+correct it. A promise or an agreement happens once, on a date, with
+evidence, so it gets written down once. Live sources still feed the file: a
+program refreshes the lines it owns on a schedule you set.
 
-**Why Markdown, not JSON.** People edit this file by hand. Markdown is also
-smaller: three of the examples are 895, 1,903 and 2,809 characters as
-Markdown, and 1,562, 3,796 and 5,141 as compact JSON. Programs that want
-typed fields use the JSON view (`whom.py json`).
+**Why Markdown, not JSON?** People edit these files by hand, and Markdown is
+smaller. Three of the examples are 1,418, 1,903 and 2,809 characters as
+Markdown, and 2,603, 3,796 and 5,141 as compact JSON. Programs that want
+typed fields can use the JSON view (`whom.py json`).
 
 ## Requirements
 
