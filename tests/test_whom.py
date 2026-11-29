@@ -1,6 +1,9 @@
 """Tests for the reference reader. Run: python3 -m unittest discover -s tests"""
+import contextlib
 import glob
+import io
 import os
+import re
 import sys
 import unittest
 
@@ -18,273 +21,27 @@ def read(name):
     return slurp(os.path.join(ROOT, "examples", name))
 
 
+def swap(text, old, new):
+    """Replace `old` with `new`, failing loudly if `old` is not there exactly once."""
+    if text.count(old) != 1:
+        raise AssertionError("expected exactly one %r in the fixture, found %d" % (old, text.count(old)))
+    return text.replace(old, new)
+
+
 FULL = read("dana-okafor.whom.md")
+SMALL = read("dana-okafor.small.whom.md")
+FILE = read("dana-okafor.file.whom.md")
+SAM = read("sam-rivera.whom.md")
+NEW = read("new-contact.whom.md")
 
-
-class Examples(unittest.TestCase):
-    def test_every_example_conforms(self):
-        paths = glob.glob(os.path.join(ROOT, "examples", "*.whom.md"))
-        self.assertGreaterEqual(len(paths), 8)
-        for path in paths:
-            # A kept file may carry private sections; everything else is what a program would be handed.
-            self.assertEqual(whom.lint(slurp(path), kept=path.endswith(".kept.whom.md")), [], path)
-
-    def test_examples_use_only_made_up_addresses(self):
-        for path in glob.glob(os.path.join(ROOT, "examples", "*")):
-            text = slurp(path)
-            for address in __import__("re").findall(r"[\w.+-]+@([\w.-]+)", text):
-                self.assertTrue(address.endswith(".example"), "%s: %s" % (path, address))
-
-
-class JsonView(unittest.TestCase):
-    def setUp(self):
-        self.view = whom.to_json(FULL)
-
-    def test_subject_and_header(self):
-        self.assertEqual(self.view["subject"]["name"], "Dana Okafor")
-        self.assertEqual(self.view["subject"]["emails"], ["dana@acme-robotics.example", "dana.okafor@mail.example"])
-        self.assertEqual(self.view["subject"]["phones"], ["+1 555 0100"])
-        self.assertEqual((self.view["holder"], self.view["known"], self.view["identity"]), ("Riley Chen", True, "confirmed"))
-
-    def test_every_claim_keeps_its_source(self):
-        for section in ("who", "history"):
-            for claim in self.view[section]:
-                self.assertTrue(claim["sources"], claim)
-        both = self.view["history"][2]["sources"]
-        self.assertEqual([s["label"] for s in both], ["mail", "calendar"])
-
-    def test_owed_entries_run_in_both_directions_and_point_at_their_mutual_entry(self):
-        owed = {o["id"]: o for o in self.view["owed"]}
-        self.assertEqual((owed["O1"]["owes"], owed["O1"]["status"], owed["O1"]["due"], owed["O1"]["from"]), ("me", "open", "2026-11-30", "M2"))
-        self.assertEqual((owed["O2"]["owes"], owed["O2"]["status"], owed["O2"]["due"]), ("them", "open", None))
-        self.assertEqual(owed["O3"]["status"], "done")
-
-    def test_a_mutual_entry_carries_both_sides_the_reason_and_what_it_replaced(self):
-        mutual = {t["id"]: t for t in self.view["mutual"]}
-        gold = mutual["M2"]
-        self.assertEqual(gold["status"], "attested")
-        self.assertEqual(gold["mine"]["quote"], "Confirming gold at 40k for 2027.")
-        self.assertEqual(gold["theirs"]["quote"], "Agreed. Gold it is.")
-        self.assertEqual(gold["theirs"]["sources"], [{"label": "mail", "date": "2026-11-17"}])
-        self.assertEqual(gold["instead_of"], ["staying at silver", "waiting for Acme's January board meeting"])
-        self.assertEqual(gold["produced"], ["O1", "O2"])
-        self.assertEqual((gold["supersedes"], mutual["M1"]["superseded_by"]), ("M1", "M2"))
-        self.assertEqual(mutual["M3"]["status"], "proposed")
-        self.assertIsNone(mutual["M3"]["theirs"])
-
-    def test_history_holds_plain_claims_and_dated_entries(self):
-        first, scheduled = self.view["history"][0], self.view["history"][-1]
-        self.assertEqual((first["date"], first["time"], first["text"]), (None, None, "First contact 2024-10-12, by email."))
-        self.assertEqual((scheduled["date"], scheduled["time"], scheduled["text"]),
-                         ("2026-12-03", "10:00", "Contract review call."))
-        self.assertGreater(scheduled["date"], self.view["as_of"])  # later than the record: upcoming
-        self.assertNotIn("next", self.view)
-
-    def test_a_string_that_looks_like_a_number_stays_a_string_when_written_back(self):
-        record = read("unknown.whom.md").replace("query: lee@northwind.example", 'query: "5550100"')
-        self.assertEqual(whom.to_json(record)["query"], "5550100")
-        for written in (whom.serve(record), whom.trim(record, 5000), whom.render(whom.parse(record))):
-            self.assertEqual(whom.to_json(written)["query"], "5550100")
-        self.assertEqual(whom.body(record).strip().splitlines()[0], "# Unknown")
-
-    def test_unknown_and_ambiguous_are_answers(self):
-        unknown = whom.to_json(read("unknown.whom.md"))
-        self.assertEqual((unknown["known"], unknown["identity"], unknown["query"]), (False, "unknown", "lee@northwind.example"))
-        self.assertNotIn("owed", unknown)
-        ambiguous = whom.to_json(read("ambiguous.whom.md"))
-        self.assertEqual(len(ambiguous["candidates"]), 2)
-        self.assertIn("Dana Okoro <dana@okoro-design.example>", ambiguous["candidates"])
-
-
-class Rules(unittest.TestCase):
-    def problems(self, old, new):
-        self.assertIn(old, FULL)
-        return whom.lint(FULL.replace(old, new))
-
-    def test_agreement_is_never_inferred_from_one_side(self):
-        found = self.problems('  - theirs: "Agreed. Gold it is." [mail 2026-11-17]\n', "")
-        self.assertTrue(any("needs evidence from both people" in p for p in found), found)
-
-    def test_a_claim_without_a_source_is_rejected(self):
-        found = self.problems("Prefers: Short emails. Decides on calls, not in threads. [notes 2026-03-04]", "Prefers: Short emails.")
-        self.assertTrue(any("Who line 3" in p and "source" in p for p in found), found)
-
-    def test_a_source_needs_a_date(self):
-        found = self.problems("[crm 2026-11-20]", "[crm]")
-        self.assertTrue(any("Who line 1" in p for p in found), found)
-
-    def test_the_derived_tier_carries_none_of_their_words(self):
-        found = self.problems("tier: quoted", "tier: derived")
-        self.assertTrue(any("contains quoted text" in p for p in found), found)
-        self.assertEqual(whom.lint(read("dana-okafor.derived.whom.md")), [])
-        # Not only their words: the derived tier has no quoted text anywhere in the body.
-        sneaky = read("dana-okafor.derived.whom.md").replace("Contract review call.", 'Call about "the thing".')
-        self.assertTrue(any("contains quoted text" in p for p in whom.lint(sneaky)))
-
-    def test_trimming_away_the_quotes_makes_the_record_derived(self):
-        self.assertEqual(whom.parse(whom.trim(FULL, 5000))["meta"]["tier"], "quoted")
-        self.assertEqual(whom.parse(whom.trim(FULL, 900))["meta"]["tier"], "derived")
-        quoted_who = FULL.replace("Runs sponsorships for Acme Robotics;", 'Known as "Dee";')
-        self.assertEqual(whom.parse(whom.trim(quoted_who, 900))["meta"]["tier"], "quoted")
-        self.assertEqual(whom.lint(whom.trim(quoted_who, 900)), [])
-
-    def test_a_superseded_mutual_entry_names_its_successor(self):
-        found = self.problems("  - superseded by: M2\n", "")
-        self.assertTrue(any("names its successor" in p for p in found), found)
-
-    def test_owed_entry_status_and_shape(self):
-        found = self.problems("(open, due 2026-11-30, from M2)", "(soon, from M2)")
-        self.assertTrue(any("O1" in p and "open, done, dropped" in p for p in found), found)
-        found = self.problems("- O2 They owe: Return the signed order form. (open, from M2) [mail 2026-11-17]", "- Dana will send the form. [mail 2026-11-17]")
-        self.assertTrue(any("Owed line 2" in p for p in found), found)
-
-    def test_references_must_resolve(self):
-        found = self.problems("  - produced: O1, O2\n", "  - produced: O1, O9\n")
-        self.assertTrue(any("O9" in p for p in found), found)
-
-    def test_there_is_no_fifth_section(self):
-        found = whom.lint(FULL + "\n## Next\n- 2026-12-10 15:00: Follow-up call. [calendar 2026-11-28]\n")
-        self.assertTrue(any("`## Next` is not one of Who, History, Owed, Mutual" in p for p in found), found)
-
-    def test_sections_are_fixed_and_ordered(self):
-        self.assertTrue(any("`## Timeline` is not one of" in p for p in self.problems("## History", "## Timeline")))
-        swapped = FULL.replace("## Owed", "## X").replace("## Mutual", "## Owed").replace("## X", "## Mutual")
-        self.assertTrue(any("in that order" in p for p in whom.lint(swapped)))
-
-    def test_header_rules(self):
-        self.assertTrue(any("`whom` must be" in p for p in self.problems("whom: 0.1", "whom: 9")))
-        self.assertTrue(any("`holder` is required" in p for p in self.problems("holder: Riley Chen\n", "")))
-        self.assertTrue(any("needs `name`" in p for p in self.problems("name: Dana Okafor\n", "")))
-        unknown = read("unknown.whom.md")
-        self.assertTrue(any("no sections" in p for p in whom.lint(unknown + "\n## Who\n- x [a 2026-01-01]\n")))
-        ambiguous = read("ambiguous.whom.md").replace(', "Dana Okoro <dana@okoro-design.example>"', "")
-        self.assertTrue(any("at least two" in p for p in whom.lint(ambiguous)))
-
-    def test_not_a_record_at_all(self):
-        self.assertEqual(len(whom.lint("# Just a note\n")), 1)
-
-
-class Budget(unittest.TestCase):
-    def test_every_budget_gives_a_conforming_record_that_fits(self):
-        for budget in (5000, 2000, 1400, 900, 600, 400, 250):
-            cut = whom.trim(FULL, budget)
-            self.assertEqual(whom.lint(cut), [], budget)
-            if whom.parse(cut)["sections"]:
-                self.assertLessEqual(len(cut), budget)
-
-    def test_a_generous_budget_changes_nothing_but_the_header(self):
-        cut = whom.to_json(whom.trim(FULL, 5000))
-        full = whom.to_json(FULL)
-        for key in ("who", "history", "owed", "mutual"):
-            self.assertEqual(cut[key], full[key])
-
-    def test_what_goes_first_and_what_stays_longest(self):
-        mid = whom.to_json(whom.trim(FULL, 1400))
-        self.assertEqual(len(whom.to_json(FULL)["history"]), 5)
-        self.assertEqual([h["date"] for h in mid["history"]], ["2026-12-03"])  # only what is scheduled is left
-        self.assertEqual([o["id"] for o in mid["owed"]], ["O1", "O2"])  # the finished one is gone
-        self.assertNotIn("M1", [t["id"] for t in mid["mutual"]])  # so is the superseded entry
-        small = whom.to_json(whom.trim(FULL, 600))
-        self.assertEqual([o["id"] for o in small["owed"]], ["O1", "O2"])  # open Owed entries outlast everything
-        self.assertEqual(small["mutual"], [])
-        self.assertIn("mutual", small["omitted"])
-
-    def test_left_out_is_distinguishable_from_nothing_there(self):
-        cut = whom.parse(whom.trim(FULL, 600))
-        self.assertEqual(sorted(cut["meta"]["omitted"]), ["history", "mutual", "who"])
-
-    def test_an_unknown_or_ambiguous_answer_survives_any_budget(self):
-        for name in ("unknown.whom.md", "ambiguous.whom.md"):
-            floor = whom.trim(read(name), 10)
-            self.assertEqual(whom.lint(floor), [], name)
-        self.assertEqual(len(whom.to_json(whom.trim(read("ambiguous.whom.md"), 10))["candidates"]), 2)
-
-    def test_the_floor_still_says_who_it_is_about(self):
-        floor = whom.to_json(whom.trim(FULL, 10))
-        self.assertEqual(floor["subject"], {"name": "Dana Okafor"})
-        self.assertEqual(sorted(floor["omitted"]), ["history", "mutual", "owed", "who"])
-
-
-class MatchCode(unittest.TestCase):
-    def test_two_holders_who_wrote_the_same_thing_get_the_same_code(self):
-        mine = whom.match_code("Acme takes the gold sponsorship for 2027 at $40,000.", "2026-11-17")
-        theirs = whom.match_code("  acme takes the GOLD sponsorship   for 2027 at $40,000", "2026-11-17")
-        self.assertEqual(mine, theirs)
-        self.assertNotEqual(mine, whom.match_code("Acme takes the gold sponsorship for 2027 at $45,000.", "2026-11-17"))
-        self.assertNotEqual(mine, whom.match_code("Acme takes the gold sponsorship for 2027 at $40,000.", "2026-11-18"))
-
-    def test_a_stated_code_must_be_the_real_one(self):
-        good = FULL.replace("  - produced: O1, O2\n", "  - produced: O1, O2\n  - match: 58b7c20d01c4d190\n")
-        self.assertEqual(whom.lint(good), [])
-        self.assertTrue(any("match" in p for p in whom.lint(good.replace("58b7c20d01c4d190", "0000000000000000"))))
-
-
-class TwoHalves(unittest.TestCase):
-    """Dana's file about Riley and Riley's file about Dana, written separately."""
-
-    def setUp(self):
-        self.riley_on_dana = whom.to_json(FULL)
-        self.dana_on_riley = whom.to_json(read("riley-chen.whom.md"))
-
-    def test_the_same_mutual_entry_has_the_same_code_in_both_files(self):
-        mine = {t["match"]: t for t in self.riley_on_dana["mutual"]}
-        theirs = {t["match"]: t for t in self.dana_on_riley["mutual"]}
-        shared = set(mine) & set(theirs)
-        self.assertEqual(len(shared), 1)
-        code = shared.pop()
-        self.assertEqual(mine[code]["statement"], theirs[code]["statement"])
-        # Each holder numbers their own entries; the match code is what matches, not the id.
-        self.assertEqual((mine[code]["id"], theirs[code]["id"]), ("M2", "M1"))
-
-    def test_each_side_holds_the_others_words_as_evidence(self):
-        gold_r = [t for t in self.riley_on_dana["mutual"] if t["id"] == "M2"][0]
-        gold_d = self.dana_on_riley["mutual"][0]
-        self.assertEqual(gold_r["mine"]["quote"], gold_d["theirs"]["quote"])
-        self.assertEqual(gold_r["theirs"]["quote"], gold_d["mine"]["quote"])
-
-    def test_owed_entries_mirror(self):
-        owes = lambda view: sorted((o["owes"], o["text"]) for o in view["owed"] if o["status"] == "open")
-        flipped = sorted(("them" if who == "me" else "me", text) for who, text in owes(self.dana_on_riley))
-        self.assertEqual(owes(self.riley_on_dana), flipped)
-
-    def test_the_rest_is_private_to_each(self):
-        self.assertNotEqual(self.riley_on_dana["who"], self.dana_on_riley["who"])
-        self.assertNotEqual(self.riley_on_dana["mutual"][1]["why"], self.dana_on_riley["mutual"][0]["why"])
-
-
-class Unconfirmed(unittest.TestCase):
-    def setUp(self):
-        self.text = read("new-contact.whom.md")
-
-    def test_a_program_found_it_and_the_holder_has_not_confirmed(self):
-        view = whom.to_json(self.text)
-        self.assertEqual([(o["owes"], o["confirmed"]) for o in view["owed"]], [("me", False)])
-        # The unanswered question is not something they owe. It is a fact in History.
-        self.assertIn("My question of 2026-11-28 has no reply yet.", [h["text"] for h in view["history"]])
-        self.assertEqual([o["text"] for o in view["owed"]], ["Send the venue floor plan."])
-        self.assertEqual(view["identity"], "probable")
-        self.assertEqual(view["who"], [])
-        self.assertTrue(all(o["confirmed"] for o in whom.to_json(FULL)["owed"]))
-
-    def test_unconfirmed_owed_entries_are_trimmed_before_confirmed_ones(self):
-        mixed = FULL.replace("(open, from M2) [mail 2026-11-17]", "(open, unconfirmed, from M2) [mail 2026-11-17]")
-        self.assertEqual(whom.lint(mixed), [])
-        for budget in range(900, 300, -20):
-            ids = [o["id"] for o in whom.to_json(whom.trim(mixed, budget)).get("owed", [])]
-            self.assertIn(ids, (["O1", "O2"], ["O1"], []), budget)
-        self.assertEqual([o["id"] for o in whom.to_json(whom.trim(mixed, 560))["owed"]], ["O1"])
-
-
-class Keeping(unittest.TestCase):
-    """A refresh renews what a program derived and leaves what the holder wrote."""
-
-    FRESH = """---
+# What a program produced a week after FULL and FILE were written.
+FRESH = """---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-12-05
-known: true
+fresh_until: 2026-12-12
 identity: confirmed
-tier: derived
+quotes: no
 name: Dana Okafor
 emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]
 org: Acme Robotics
@@ -298,148 +55,814 @@ title: VP Partnerships
 
 ## History
 - Last contact 2026-12-03, a call. [calendar 2026-12-03]
+- Next: Send the revised contract back by Friday. (unconfirmed) [suggested 2026-12-05]
 - 2026-12-10 15:00: Follow-up call. [calendar 2026-12-05]
+- 2026-12-03 10:00: Contract review call. [calendar 2026-12-03]
+- 2026-12-01: Email. Dana sent the draft contract. [mail 2026-12-01]
 
-## Owed
-- O1 They owe: Send the revised contract. (open, unconfirmed) [mail 2026-12-04]
-- O2 I owe: send the sponsor deck and the gold-tier terms. (open, unconfirmed) [mail 2026-11-16]
+## Open
+- O1 They will: Send the revised contract. (unconfirmed) [mail 2026-12-04]
+- O2 I will: send the sponsor deck and the gold-tier terms. (unconfirmed) [mail 2026-11-16]
+- O3 I will: Introduce Dana to our venue lead. (unconfirmed) [mail 2026-09-30]
 """
 
+
+def history_kinds(view):
+    """Each History line of a JSON view as "summary", "labelled" or "dated"."""
+    return ["dated" if h["date"] else "labelled" if h["label"] else "summary" for h in view["history"]]
+
+
+class Examples(unittest.TestCase):
+    def test_every_example_conforms(self):
+        paths = glob.glob(os.path.join(ROOT, "examples", "*.whom.md"))
+        self.assertGreaterEqual(len(paths), 8)
+        for path in paths:
+            # One example is a whole file with private sections; the others are records, what a program is handed.
+            self.assertEqual(whom.lint(slurp(path), file=path.endswith(".file.whom.md")), [], path)
+
+    def test_examples_use_only_made_up_addresses(self):
+        for path in glob.glob(os.path.join(ROOT, "examples", "*")):
+            for address in re.findall(r"[\w.+-]+@([\w.-]+)", slurp(path)):
+                self.assertTrue(address.endswith(".example"), "%s: %s" % (path, address))
+
+    def test_the_small_example_is_the_readers_own_output(self):
+        self.assertEqual(whom.trim(FULL, 900), SMALL)
+        self.assertLessEqual(len(SMALL), 900)
+
+    def test_the_examples_show_both_forms_of_a_finished_promise(self):
+        self.assertEqual([o["id"] for o in whom.to_json(FULL)["open"] if o["state"] == "done"], ["O3"])
+        self.assertIn("Kept", [h["label"] for h in whom.to_json(SAM)["history"]])
+        self.assertIn("done", [m["status"] for m in whom.to_json(SAM)["mutual"]])
+
+
+class JsonView(unittest.TestCase):
     def setUp(self):
-        self.merged_text = whom.merge(FULL, self.FRESH)
+        self.view = whom.to_json(FULL)
+
+    def test_person_and_header(self):
+        self.assertEqual(self.view["person"]["name"], "Dana Okafor")
+        self.assertEqual(self.view["person"]["emails"], ["dana@acme-robotics.example", "dana.okafor@mail.example"])
+        self.assertEqual(self.view["person"]["phones"], ["+1 555 0100"])
+        self.assertEqual((self.view["owner"], self.view["identity"], self.view["quotes"]), ("Riley Chen", "confirmed", "yes"))
+        for retired in ("holder", "subject", "known", "tier", "budget", "owed"):
+            self.assertNotIn(retired, self.view)
+
+    def test_every_claim_keeps_its_source(self):
+        for section in ("who", "history"):
+            for claim in self.view[section]:
+                self.assertTrue(claim["sources"], claim)
+        both = self.view["history"][2]["sources"]
+        self.assertEqual([s["label"] for s in both], ["mail", "calendar"])
+
+    def test_open_lines_run_in_both_directions_and_point_at_their_mutual_entry(self):
+        lines = {o["id"]: o for o in self.view["open"]}
+        self.assertEqual(set(lines["O1"]), {"id", "by", "text", "state", "confirmed", "due", "from", "sources"})
+        self.assertEqual((lines["O1"]["by"], lines["O1"]["state"], lines["O1"]["due"], lines["O1"]["from"]),
+                         ("me", "open", "2026-11-30", "M2"))
+        self.assertEqual((lines["O2"]["by"], lines["O2"]["state"], lines["O2"]["due"]), ("them", "open", None))
+        self.assertEqual((lines["O3"]["state"], lines["O3"]["text"]), ("done", "Introduce Dana to our venue lead."))
+
+    def test_a_mutual_entry_carries_both_sides_the_reason_and_what_it_replaced(self):
+        mutual = {m["id"]: m for m in self.view["mutual"]}
+        gold = mutual["M2"]
+        self.assertEqual(set(gold), {"id", "status", "date", "statement", "why", "instead_of", "mine", "theirs", "done",
+                                     "supersedes", "superseded_by", "match"})
+        self.assertEqual(gold["status"], "agreed")
+        self.assertEqual(gold["mine"]["quote"], "Confirming gold at 40k for 2027.")
+        self.assertEqual(gold["theirs"]["quote"], "Agreed. Gold it is.")
+        self.assertEqual(gold["theirs"]["sources"], [{"label": "mail", "date": "2026-11-17"}])
+        self.assertEqual(gold["instead_of"], ["staying at silver", "waiting for Acme's January board meeting"])
+        self.assertIsNone(gold["done"])
+        self.assertEqual((gold["supersedes"], mutual["M1"]["superseded_by"]), ("M1", "M2"))
+        self.assertEqual((mutual["M1"]["status"], mutual["M3"]["status"]), ("superseded", "proposed"))
+        self.assertIsNone(mutual["M3"]["theirs"])
+
+    def test_a_done_mutual_entry_says_what_happened(self):
+        cabin = whom.to_json(SAM)["mutual"][0]
+        self.assertEqual((cabin["id"], cabin["status"], cabin["date"]), ("M1", "done", "2026-08-02"))
+        self.assertEqual(cabin["done"], {"text": "Sam paid his half.", "sources": [{"label": "texts", "date": "2026-09-20"}]})
+
+    def test_history_holds_summary_lines_labelled_lines_and_dated_entries(self):
+        history = self.view["history"]
+        self.assertEqual(history_kinds(self.view), ["summary"] * 4 + ["labelled"] + ["dated"] * 5)
+        first, scheduled = history[0], history[5]
+        self.assertEqual(set(first), {"label", "date", "time", "text", "confirmed", "sources"})
+        self.assertEqual((first["label"], first["date"], first["time"], first["text"]),
+                         (None, None, None, "First contact 2024-10-12, by email."))
+        self.assertEqual((scheduled["date"], scheduled["time"], scheduled["text"]),
+                         ("2026-12-03", "10:00", "Contract review call."))
+        self.assertGreater(scheduled["date"], self.view["as_of"])  # later than the record: scheduled
+        log = history[6:]
+        self.assertEqual([entry["date"] for entry in log], ["2026-11-20", "2026-11-17", "2026-11-16", "2026-09-10"])
+        self.assertTrue(all(entry["date"] <= self.view["as_of"] for entry in log))  # the log: newest first
+        self.assertEqual(log[0]["text"], "Call. Dana raised the programme committee; I said I would think about it.")
+
+    def test_a_string_that_looks_like_a_number_stays_a_string_when_written_back(self):
+        record = swap(read("unknown.whom.md"), "query: lee@northwind.example", 'query: "5550100"')
+        self.assertEqual(whom.to_json(record)["query"], "5550100")
+        for written in (whom.serve(record), whom.trim(record, 5000), whom.render(whom.parse(record))):
+            self.assertEqual(whom.to_json(written)["query"], "5550100")
+        self.assertEqual(whom.body(record).strip().splitlines()[0], "# Unknown")
+
+    def test_unknown_and_ambiguous_are_answers(self):
+        unknown = whom.to_json(read("unknown.whom.md"))
+        self.assertEqual((unknown["identity"], unknown["query"]), ("unknown", "lee@northwind.example"))
+        self.assertNotIn("open", unknown)
+        ambiguous = whom.to_json(read("ambiguous.whom.md"))
+        self.assertEqual(len(ambiguous["candidates"]), 2)
+        self.assertIn("Dana Okoro <dana@okoro-design.example>", ambiguous["candidates"])
+
+    def test_fresh_until_is_in_the_view(self):
+        self.assertEqual(whom.to_json(FILE)["fresh_until"], "2026-12-05")
+        self.assertNotIn("fresh_until", self.view)
+
+
+class Rules(unittest.TestCase):
+    def problems(self, old, new, text=FULL):
+        return whom.lint(swap(text, old, new))
+
+    def assertProblem(self, wanted, found):
+        self.assertTrue(any(wanted in p for p in found), found)
+
+    def test_agreement_is_never_inferred_from_one_side(self):
+        found = self.problems('  - theirs: "Agreed. Gold it is." [mail 2026-11-17]\n', "")
+        self.assertProblem("needs evidence from both people", found)
+
+    def test_a_mutual_entry_with_no_status_word_needs_mine_and_theirs(self):
+        self.assertEqual(whom.to_json(FULL)["mutual"][1]["status"], "agreed")
+        for side in ('  - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]\n',
+                     '  - theirs: "Agreed. Gold it is." [mail 2026-11-17]\n'):
+            found = self.problems(side, "")
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("Mutual M2: an entry with no status word needs evidence from both people", found[0])
+        # With one person's words on record the same entry is fine as `proposed`.
+        one_sided = swap(FULL, '  - theirs: "Agreed. Gold it is." [mail 2026-11-17]\n', "")
+        self.assertEqual(whom.lint(swap(one_sided, "- M2 2026-11-17:", "- M2 proposed 2026-11-17:")), [])
+        # A proposed entry still needs one of the two.
+        neither = swap(FULL, "  - mine: Raised it on the call. [meeting-notes 2026-11-20]\n", "")
+        self.assertProblem("a proposed entry needs `mine:` or `theirs:`", whom.lint(neither))
+
+    def test_only_three_status_words_exist(self):
+        for word in ("attested", "disputed", "agreed", "Proposed"):
+            found = self.problems("- M2 2026-11-17:", "- M2 %s 2026-11-17:" % word)
+            self.assertProblem("`%s` is not a status word" % word, found)
+        self.assertEqual([m["status"] for m in whom.to_json(FULL)["mutual"]], ["superseded", "agreed", "proposed"])
+
+    def test_produced_is_no_longer_accepted(self):
+        found = self.problems("  - supersedes: M1\n", "  - supersedes: M1\n  - produced: O1, O2\n")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("Mutual M2: unknown line `produced:`", found[0])
+        self.assertNotIn("produced", whom.to_json(FULL)["mutual"][1])
+
+    def test_a_done_mutual_entry_needs_both_sides_and_a_line_saying_what_happened(self):
+        self.assertEqual(whom.lint(SAM), [])
+        found = whom.lint(swap(SAM, "  - done: Sam paid his half. [texts 2026-09-20]\n", ""))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("Mutual M1: a `done` entry says what happened on a `done:` line, with a source", found[0])
+        unsourced = whom.lint(swap(SAM, "  - done: Sam paid his half. [texts 2026-09-20]\n", "  - done: Sam paid his half.\n"))
+        self.assertProblem("a `done` entry says what happened", unsourced)
+        one_sided = whom.lint(swap(SAM, "  - theirs: [texts 2026-08-02]\n", ""))
+        self.assertEqual(len(one_sided), 1, one_sided)
+        self.assertIn("Mutual M1: `done` needs evidence from both people", one_sided[0])
+
+    def test_a_done_line_on_an_entry_that_is_not_done_is_refused(self):
+        found = whom.lint(swap(SAM, "- M1 done 2026-08-02:", "- M1 2026-08-02:"))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("Mutual M1: a `done:` line belongs on an entry marked `done`", found[0])
+
+    def test_a_claim_without_a_source_is_rejected(self):
+        found = self.problems("Prefers: Short emails. Decides on calls, not in threads. [notes 2026-03-04]", "Prefers: Short emails.")
+        self.assertTrue(any("Who line 3" in p and "source" in p for p in found), found)
+
+    def test_a_source_needs_a_date(self):
+        self.assertProblem("Who line 1", self.problems("[crm 2026-11-20]", "[crm]"))
+
+    def test_a_record_without_quotes_carries_none_of_their_words(self):
+        self.assertProblem("there is quoted text", self.problems("quotes: yes", "quotes: no"))
+        self.assertEqual(whom.parse(SMALL)["meta"]["quotes"], "no")
+        # Not only their words: with `quotes: no` there is no quoted text anywhere in the body.
+        sneaky = swap(SMALL, "Contract review call.", 'Call about "the thing".')
+        self.assertProblem("there is quoted text", whom.lint(sneaky))
+
+    def test_quotes_is_no_or_yes(self):
+        for value in ("maybe", "true", "derived"):
+            self.assertProblem("`quotes` must be no or yes", self.problems("quotes: yes", "quotes: %s" % value))
+        self.assertProblem("`quotes` is required", self.problems("quotes: yes\n", ""))
+
+    def test_trimming_away_the_last_quote_sets_quotes_to_no(self):
+        self.assertEqual(whom.parse(whom.trim(FULL, 5000))["meta"]["quotes"], "yes")
+        self.assertEqual(whom.parse(whom.trim(FULL, 900))["meta"]["quotes"], "no")
+        quoted_who = swap(FULL, "Runs sponsorships for Acme Robotics;", 'Known as "Dee";')
+        self.assertEqual(whom.parse(whom.trim(quoted_who, 900))["meta"]["quotes"], "yes")
+        self.assertEqual(whom.lint(whom.trim(quoted_who, 900)), [])
+        # The last quote can also leave with a whole entry, before the step that strips quotes.
+        only_m1 = swap(swap(FULL, 'mine: "Confirming gold at 40k for 2027." [', "mine: ["), 'theirs: "Agreed. Gold it is." [', "theirs: [")
+        self.assertIn('"', whom.body(only_m1))
+        cut = whom.to_json(whom.trim(only_m1, 1900))
+        self.assertEqual([m["id"] for m in cut["mutual"]], ["M2", "M3"])
+        self.assertIsNotNone(cut["mutual"][0]["why"])  # the cut stopped before the later steps
+        self.assertEqual(cut["quotes"], "no")
+
+    def test_a_superseded_mutual_entry_names_its_successor(self):
+        self.assertProblem("names its successor", self.problems("  - superseded by: M2\n", ""))
+
+    def test_open_line_shape(self):
+        found = self.problems("(due 2026-11-30, from M2)", "(soon, from M2)")
+        self.assertTrue(any("Open O1" in p and "did not understand `soon`" in p for p in found), found)
+        # There are no statuses. `open` in the parentheses is not understood.
+        found = self.problems("(due 2026-11-30, from M2)", "(open, due 2026-11-30, from M2)")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("did not understand `open`", found[0])
+        self.assertProblem("Open O1: `due` must be a date", self.problems("(due 2026-11-30, from M2)", "(due Friday, from M2)"))
+        line = "- O2 They will: Return the signed order form. (from M2) [mail 2026-11-17]"
+        self.assertProblem("Open line 2", self.problems(line, "- Dana will send the form. [mail 2026-11-17]"))
+        self.assertProblem("Open line 2", self.problems(line, line.replace("They will:", "They owe:")))
+        self.assertProblem("Open: O1 is used twice", self.problems("- O2 They will:", "- O1 They will:"))
+
+    def test_an_open_line_needs_no_parentheses(self):
+        bare = swap(FULL, "Return the signed order form. (from M2) [", "Return the signed order form. [")
+        self.assertIn("- O2 They will: Return the signed order form. [mail 2026-11-17]", bare)
+        self.assertEqual(whom.lint(bare), [])
+        line = whom.to_json(bare)["open"][1]
+        self.assertEqual((line["text"], line["state"], line["confirmed"], line["due"], line["from"]),
+                         ("Return the signed order form.", "open", True, None, None))
+
+    def test_an_open_line_may_be_marked_done_or_dropped_but_not_both(self):
+        self.assertIn("- O3 I will: Introduce Dana to our venue lead. (done) [mail 2026-10-02]", FULL)
+        self.assertEqual(whom.lint(FULL), [])
+        for mark, state in (("(dropped)", "dropped"), ("(done, due 2026-10-05)", "done"), ("(from M2, dropped)", "dropped")):
+            marked = swap(FULL, "our venue lead. (done) [", "our venue lead. %s [" % mark)
+            self.assertEqual(whom.lint(marked), [], mark)
+            self.assertEqual(whom.to_json(marked)["open"][2]["state"], state)
+        found = self.problems("our venue lead. (done) [", "our venue lead. (done, dropped) [")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("Open O3: a line is marked `done` or `dropped`, not both", found[0])
+
+    def test_references_must_resolve(self):
+        self.assertProblem("`from M9`", self.problems("(from M2) [mail 2026-11-17]", "(from M9) [mail 2026-11-17]"))
+        self.assertProblem("`supersedes: M7`", self.problems("  - supersedes: M1\n", "  - supersedes: M7\n"))
+
+    def test_there_is_no_fifth_section(self):
+        found = whom.lint(FULL + "\n## Log\n- 2026-11-01: Call. [calendar 2026-11-01]\n")
+        self.assertProblem("`## Log` is not one of Who, History, Open, Mutual", found)
+
+    def test_sections_are_fixed_and_ordered(self):
+        self.assertProblem("`## Timeline` is not one of", self.problems("## History", "## Timeline"))
+        self.assertProblem("`## Owed` is not one of", self.problems("## Open", "## Owed"))
+        swapped = FULL.replace("## Open", "## X").replace("## Mutual", "## Open").replace("## X", "## Mutual")
+        self.assertProblem("in that order", whom.lint(swapped))
+
+    def test_header_rules(self):
+        self.assertProblem("`whom` must be", self.problems("whom: 0.1", "whom: 9"))
+        self.assertProblem("`owner` is required", self.problems("owner: Riley Chen\n", ""))
+        self.assertProblem("needs `name`", self.problems("name: Dana Okafor\n", ""))
+        self.assertProblem("`as_of` must be a date", self.problems("as_of: 2026-11-28", "as_of: last week"))
+        unknown = read("unknown.whom.md")
+        self.assertProblem("no sections", whom.lint(unknown + "\n## Who\n- x [a 2026-01-01]\n"))
+        ambiguous = swap(read("ambiguous.whom.md"), ', "Dana Okoro <dana@okoro-design.example>"', "")
+        self.assertProblem("at least two", whom.lint(ambiguous))
+
+    def test_the_retired_keys_are_not_part_of_a_record(self):
+        found = self.problems("owner: Riley Chen", "holder: Riley Chen")
+        self.assertProblem("`owner` is required", found)
+        self.assertProblem("`holder` is not a key the format defines", found)
+        for old in ("known: true", "tier: quoted", "budget: 900"):
+            found = self.problems("identity: confirmed\n", "identity: confirmed\n%s\n" % old)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("`%s` is not a key the format defines" % old.split(":")[0], found[0])
+
+    def test_identity_alone_says_whether_the_person_is_known(self):
+        for text in (FULL, NEW, read("unknown.whom.md")):
+            self.assertNotIn("known", whom.parse(text)["meta"])  # the key is gone; `identity` carries it
+        # `probable` is a known person: sections are allowed and a name is needed.
+        self.assertEqual(whom.to_json(NEW)["identity"], "probable")
+        self.assertEqual(whom.lint(NEW), [])
+        self.assertProblem("needs `name`", whom.lint(swap(NEW, "name: Jordan Abara\n", "")))
+        # `unknown` and `ambiguous` are not: no sections.
+        for identity in ("unknown", "ambiguous"):
+            found = self.problems("identity: confirmed", "identity: %s" % identity)
+            self.assertProblem("no sections", found)
+
+    def test_fresh_until_must_be_a_date(self):
+        self.assertIn("fresh_until: 2026-12-05\n", FILE)
+        self.assertEqual(whom.lint(FILE, file=True), [])
+        self.assertEqual(whom.lint(whom.serve(FILE)), [])  # a defined key: it stays in the record
+        for value in ("next week", "2026-12", "7"):
+            found = whom.lint(swap(FILE, "fresh_until: 2026-12-05", "fresh_until: %s" % value), file=True)
+            self.assertEqual(len(found), 1, found)
+            self.assertIn("`fresh_until` must be a date, YYYY-MM-DD", found[0])
+
+    def test_not_a_whom_document_at_all(self):
+        self.assertEqual(len(whom.lint("# Just a note\n")), 1)
+
+
+class Labels(unittest.TestCase):
+    """Labels start Who and History lines, and `(unconfirmed)` may close either."""
+
+    def test_a_history_line_may_begin_with_any_label(self):
+        labelled = swap(FULL, "- Next: Send the deck", "- Waiting on: Their legal review. [mail 2026-11-25]\n- Next: Send the deck")
+        self.assertEqual(whom.lint(labelled), [])
+        line = whom.to_json(labelled)["history"][4]
+        self.assertEqual((line["label"], line["date"], line["text"]), ("Waiting on", None, "Their legal review."))
+        self.assertEqual([h["label"] for h in whom.to_json(FULL)["history"][:4]], [None] * 4)
+
+    def test_next_holds_the_best_next_action(self):
+        line = whom.to_json(FULL)["history"][4]
+        self.assertEqual((line["label"], line["text"]), ("Next", "Send the deck before the 3 December call."))
+        self.assertEqual(line["sources"], [{"label": "suggested", "date": "2026-11-28"}])
+        self.assertFalse(line["confirmed"])  # a program suggested it
+        own = swap(FULL, "3 December call. (unconfirmed) [suggested 2026-11-28]", "3 December call. [notes 2026-11-28]")
+        self.assertEqual(whom.lint(own), [])
+        self.assertTrue(whom.to_json(own)["history"][4]["confirmed"])  # the owner wrote or confirmed it
+
+    def test_unconfirmed_on_a_who_line_and_a_history_line(self):
+        self.assertIn("- Role: Events manager at Northwind. (unconfirmed) [mail 2026-11-27]", NEW)
+        who = whom.to_json(NEW)["who"]
+        self.assertEqual([(w["label"], w["text"], w["confirmed"]) for w in who], [("Role", "Events manager at Northwind.", False)])
+        marked = swap(FULL, "- 2026-11-17: Email. Dana agreed to the gold sponsorship. [mail 2026-11-17]",
+                      "- 2026-11-17: Email. Dana agreed to the gold sponsorship. (unconfirmed) [mail 2026-11-17]")
+        self.assertEqual(whom.lint(marked), [])
+        history = whom.to_json(marked)["history"]
+        self.assertEqual([(h["date"], h["confirmed"]) for h in history if not h["confirmed"]],
+                         [(None, False), ("2026-11-17", False)])  # the Next line and the marked log entry
+        self.assertEqual(history[7]["text"], "Email. Dana agreed to the gold sponsorship.")
+        for view in (whom.to_json(NEW), whom.to_json(marked)):
+            self.assertNotIn("(unconfirmed)", str(view))
+        self.assertTrue(all(w["confirmed"] for w in whom.to_json(FULL)["who"]))
+
+    def test_a_label_and_a_date_do_not_combine(self):
+        both = swap(FULL, "- Next: Send the deck before", "- Next: 2026-12-01: Send the deck before")
+        line = whom.to_json(both)["history"][4]
+        self.assertEqual((line["label"], line["date"], line["text"]),
+                         ("Next", None, "2026-12-01: Send the deck before the 3 December call."))
+
+
+class SizeLimit(unittest.TestCase):
+    def test_every_size_gives_a_conforming_record_that_fits(self):
+        for size in (5000, 2700, 2400, 2000, 1400, 900, 800, 600, 400, 250):
+            cut = whom.trim(FULL, size)
+            self.assertEqual(whom.lint(cut), [], size)
+            self.assertEqual(whom.parse(cut)["meta"]["max_chars"], size)
+            if whom.parse(cut)["sections"]:
+                self.assertLessEqual(len(cut), size)
+
+    def test_a_generous_size_changes_nothing_but_the_header(self):
+        cut = whom.to_json(whom.trim(FULL, 5000))
+        full = whom.to_json(FULL)
+        for key in ("who", "history", "open", "mutual"):
+            self.assertEqual(cut[key], full[key])
+
+    def test_the_log_goes_first_oldest_entry_first(self):
+        def dated(size):
+            return [h["date"] for h in whom.to_json(whom.trim(FULL, size))["history"] if h["date"]]
+        self.assertEqual(dated(5000), ["2026-12-03", "2026-11-20", "2026-11-17", "2026-11-16", "2026-09-10"])
+        self.assertEqual(dated(len(FULL) - 1), ["2026-12-03", "2026-11-20", "2026-11-17", "2026-11-16"])
+        self.assertEqual(dated(2600), ["2026-12-03", "2026-11-20"])
+        # While any log entry is left, nothing else has been cut.
+        partly = whom.to_json(whom.trim(FULL, 2600))
+        self.assertEqual(history_kinds(partly), ["summary"] * 4 + ["labelled"] + ["dated"] * 2)
+        for key in ("who", "open", "mutual"):
+            self.assertEqual(partly[key], whom.to_json(FULL)[key])
+
+    def test_a_scheduled_entry_and_a_next_line_stay_until_history_goes(self):
+        seen_without_history = False
+        for size in range(len(FULL), 300, -25):
+            view = whom.to_json(whom.trim(FULL, size))
+            if view.get("history"):
+                self.assertIn("Next", [h["label"] for h in view["history"]], size)
+                self.assertIn("2026-12-03", [h["date"] for h in view["history"]], size)
+            else:
+                seen_without_history = True
+                self.assertIn("history", view["omitted"])
+        self.assertTrue(seen_without_history)
+        self.assertEqual([(h["label"], h["date"]) for h in whom.to_json(whom.trim(FULL, 2400))["history"]],
+                         [("Next", None), (None, "2026-12-03")])
+
+    def test_what_goes_next_and_what_stays_longest(self):
+        mid = whom.to_json(whom.trim(FULL, 2000))
+        self.assertEqual([o["id"] for o in mid["open"]], ["O1", "O2"])  # the line marked done is gone
+        self.assertNotIn("M1", [m["id"] for m in mid["mutual"]])  # so is the superseded entry
+        small = whom.to_json(whom.trim(FULL, 600))
+        self.assertEqual([o["id"] for o in small["open"]], ["O1", "O2"])  # what is still open outlasts everything
+        self.assertEqual(small["mutual"], [])
+        self.assertIn("mutual", small["omitted"])
+
+    def test_open_lines_go_done_first_then_unconfirmed_then_the_rest(self):
+        mixed = swap(FULL, "(from M2) [mail 2026-11-17]", "(unconfirmed, from M2) [mail 2026-11-17]")
+        self.assertEqual(whom.lint(mixed), [])
+        stages = []
+        for size in range(len(mixed), 300, -10):
+            ids = [o["id"] for o in whom.to_json(whom.trim(mixed, size)).get("open", [])]
+            if not stages or stages[-1] != ids:
+                stages.append(ids)
+        self.assertEqual(stages, [["O1", "O2", "O3"], ["O1", "O2"], ["O1"], []])
+
+    def test_mutual_entries_go_superseded_then_done_then_proposed(self):
+        with_done = FULL + ("- M4 done 2026-10-01: Acme pays the 2026 invoice by 15 October.\n"
+                            "  - mine: [mail 2026-10-01]\n  - theirs: [mail 2026-10-01]\n  - done: Paid. [mail 2026-10-14]\n")
+        self.assertEqual(whom.lint(with_done), [])
+        stages = []
+        for size in range(len(with_done), 300, -5):
+            ids = [m["id"] for m in whom.to_json(whom.trim(with_done, size)).get("mutual", [])]
+            if not stages or stages[-1] != ids:
+                stages.append(ids)
+        self.assertEqual(stages, [["M1", "M2", "M3", "M4"], ["M2", "M3", "M4"], ["M2", "M3"], ["M2"], []])
+
+    def test_left_out_is_distinguishable_from_nothing_there(self):
+        cut = whom.parse(whom.trim(FULL, 600))
+        self.assertEqual(sorted(cut["meta"]["omitted"]), ["history", "mutual", "who"])
+
+    def test_a_section_emptied_line_by_line_is_listed_as_left_out(self):
+        self.assertEqual(history_kinds(whom.to_json(NEW)), ["summary"] * 3)  # nothing scheduled, no Next line
+        cut = whom.parse(whom.trim(NEW, 400))
+        self.assertEqual(sorted(cut["sections"]), ["Open", "Who"])  # History went one line at a time
+        self.assertEqual(cut["meta"]["omitted"], ["history"])
+        self.assertEqual(whom.lint(whom.trim(NEW, 400)), [])
+
+    def test_an_unknown_or_ambiguous_answer_survives_any_size(self):
+        for name in ("unknown.whom.md", "ambiguous.whom.md"):
+            floor = whom.trim(read(name), 10)
+            self.assertEqual(whom.lint(floor), [], name)
+        self.assertEqual(len(whom.to_json(whom.trim(read("ambiguous.whom.md"), 10))["candidates"]), 2)
+
+    def test_the_floor_still_says_who_it_is_about(self):
+        floor = whom.trim(FULL, 10)
+        self.assertEqual(whom.to_json(floor)["person"], {"name": "Dana Okafor"})
+        self.assertEqual(sorted(whom.to_json(floor)["omitted"]), ["history", "mutual", "open", "who"])
+        self.assertEqual(list(whom.parse(floor)["meta"]),
+                         ["whom", "owner", "as_of", "identity", "quotes", "name", "max_chars", "omitted"])
+
+
+class MatchCode(unittest.TestCase):
+    def test_two_owners_who_wrote_the_same_thing_get_the_same_code(self):
+        mine = whom.match_code("Acme takes the gold sponsorship for 2027 at $40,000.", "2026-11-17")
+        theirs = whom.match_code("  acme takes the GOLD sponsorship   for 2027 at $40,000", "2026-11-17")
+        self.assertEqual(mine, theirs)
+        self.assertNotEqual(mine, whom.match_code("Acme takes the gold sponsorship for 2027 at $45,000.", "2026-11-17"))
+        self.assertNotEqual(mine, whom.match_code("Acme takes the gold sponsorship for 2027 at $40,000.", "2026-11-18"))
+
+    def test_a_stated_code_must_be_the_real_one(self):
+        good = swap(FULL, "  - supersedes: M1\n", "  - supersedes: M1\n  - match: 58b7c20d01c4d190\n")
+        self.assertEqual(whom.lint(good), [])
+        self.assertTrue(any("match" in p for p in whom.lint(good.replace("58b7c20d01c4d190", "0000000000000000"))))
+
+    def test_marking_an_entry_done_does_not_change_its_code(self):
+        self.assertEqual(whom.to_json(SAM)["mutual"][0]["match"],
+                         whom.match_code("We split the cost of the lake cabin evenly.", "2026-08-02"))
+
+
+class TwoHalves(unittest.TestCase):
+    """Dana's file about Riley and Riley's file about Dana, written separately."""
+
+    def setUp(self):
+        self.riley_on_dana = whom.to_json(FULL)
+        self.dana_on_riley = whom.to_json(read("riley-chen.whom.md"))
+
+    def test_the_same_mutual_entry_has_the_same_code_in_both_files(self):
+        mine = {m["match"]: m for m in self.riley_on_dana["mutual"]}
+        theirs = {m["match"]: m for m in self.dana_on_riley["mutual"]}
+        shared = set(mine) & set(theirs)
+        self.assertEqual(len(shared), 1)
+        code = shared.pop()
+        self.assertEqual(mine[code]["statement"], theirs[code]["statement"])
+        # Each owner numbers their own entries; the match code is what matches, not the id.
+        self.assertEqual((mine[code]["id"], theirs[code]["id"]), ("M2", "M1"))
+
+    def test_each_side_holds_the_others_words_as_evidence(self):
+        gold_r = [m for m in self.riley_on_dana["mutual"] if m["id"] == "M2"][0]
+        gold_d = self.dana_on_riley["mutual"][0]
+        self.assertEqual(gold_r["mine"]["quote"], gold_d["theirs"]["quote"])
+        self.assertEqual(gold_r["theirs"]["quote"], gold_d["mine"]["quote"])
+
+    def test_open_lines_mirror(self):
+        said = lambda view: sorted((o["by"], o["text"]) for o in view["open"] if o["state"] == "open")
+        flipped = sorted(("them" if who == "me" else "me", text) for who, text in said(self.dana_on_riley))
+        self.assertEqual(len(flipped), 2)
+        self.assertEqual(said(self.riley_on_dana), flipped)
+
+    def test_the_rest_is_private_to_each(self):
+        self.assertNotEqual(self.riley_on_dana["who"], self.dana_on_riley["who"])
+        self.assertNotEqual(self.riley_on_dana["mutual"][1]["why"], self.dana_on_riley["mutual"][0]["why"])
+
+
+class Unconfirmed(unittest.TestCase):
+    def test_a_program_wrote_it_and_the_owner_has_not_confirmed(self):
+        view = whom.to_json(NEW)
+        self.assertEqual([(o["by"], o["confirmed"]) for o in view["open"]], [("me", False)])
+        # The unanswered question is not a promise of theirs. It is a fact in History.
+        self.assertIn("My question of 2026-11-28 has no reply yet.", [h["text"] for h in view["history"]])
+        self.assertEqual([o["text"] for o in view["open"]], ["Send the venue floor plan."])
+        self.assertEqual(view["identity"], "probable")
+        self.assertTrue(all(o["confirmed"] for o in whom.to_json(FULL)["open"]))
+
+
+class Refresh(unittest.TestCase):
+    """A refresh renews what a program wrote and leaves what the owner wrote."""
+
+    def setUp(self):
+        self.merged_text = whom.merge(FULL, FRESH)
         self.merged = whom.to_json(self.merged_text)
-        self.kept = whom.to_json(FULL)
+        self.before = whom.to_json(FULL)
 
     def test_the_result_conforms(self):
         self.assertEqual(whom.lint(self.merged_text), [])
 
     def test_facts_are_renewed(self):
         self.assertEqual(self.merged["as_of"], "2026-12-05")
-        self.assertEqual(self.merged["subject"]["title"], "VP Partnerships")
-        self.assertEqual(len(self.merged["subject"]["emails"]), 2)
-        self.assertEqual([h["text"] for h in self.merged["history"]], ["Last contact 2026-12-03, a call.", "Follow-up call."])
-        self.assertEqual(self.merged["history"][1]["date"], "2026-12-10")
+        self.assertEqual(self.merged["fresh_until"], "2026-12-12")  # the program writes the date
+        self.assertEqual(self.merged["person"]["title"], "VP Partnerships")
+        self.assertEqual(len(self.merged["person"]["emails"]), 2)
+        summary = [h["text"] for h in self.merged["history"] if not h["date"] and not h["label"]]
+        self.assertEqual(summary, ["Last contact 2026-12-03, a call."])
 
-    def test_what_the_holder_wrote_is_untouched(self):
-        self.assertEqual(self.merged["who"], self.kept["who"])
-        self.assertEqual(self.merged["mutual"], self.kept["mutual"])
-        confirmed = [o for o in self.merged["owed"] if o["confirmed"]]
-        self.assertEqual(confirmed, self.kept["owed"])
+    def test_what_the_owner_wrote_is_untouched(self):
+        self.assertEqual(self.merged["who"], self.before["who"])
+        self.assertEqual(self.merged["mutual"], self.before["mutual"])
+        confirmed = [o for o in self.merged["open"] if o["confirmed"]]
+        self.assertEqual(confirmed, [o for o in self.before["open"] if o["state"] == "open"])
 
-    def test_new_finds_are_added_unconfirmed_without_reusing_an_id(self):
-        found = [o for o in self.merged["owed"] if not o["confirmed"]]
-        self.assertEqual([(o["id"], o["text"]) for o in found], [("O4", "Send the revised contract.")])
+    def test_new_finds_are_added_unconfirmed_under_an_id_that_is_free(self):
+        found = [o for o in self.merged["open"] if not o["confirmed"]]
+        self.assertEqual([(o["id"], o["by"], o["text"]) for o in found], [("O3", "them", "Send the revised contract.")])
+        ids = [o["id"] for o in self.merged["open"]]
+        self.assertEqual(len(ids), len(set(ids)))
 
-    def test_something_the_holder_already_has_is_not_found_again(self):
-        texts = [o["text"].lower() for o in self.merged["owed"]]
+    def test_something_the_owner_already_has_is_not_found_again(self):
+        texts = [o["text"].lower() for o in self.merged["open"]]
         self.assertEqual(texts.count("send the sponsor deck and the gold-tier terms."), 1)
 
-    def test_a_program_cannot_confirm_on_the_holders_behalf(self):
-        pushy = self.FRESH.replace("(open, unconfirmed) [mail 2026-12-04]", "(open) [mail 2026-12-04]")
-        merged = whom.to_json(whom.merge(FULL, pushy))
-        self.assertNotIn("Send the revised contract.", [o["text"] for o in merged["owed"]])
+    def test_a_program_cannot_confirm_on_the_owners_behalf(self):
+        pushy = swap(FRESH, "(unconfirmed) [mail 2026-12-04]", "[mail 2026-12-04]")
+        self.assertNotIn("Send the revised contract.", whom.merge(FULL, pushy))
 
-    def test_a_program_may_propose_a_mutual_entry_but_never_attest_one(self):
-        fresh = (self.FRESH + """
+    def test_a_program_cannot_mark_a_promise_done_on_the_owners_behalf(self):
+        pushy = swap(FRESH, "(unconfirmed) [mail 2026-12-04]", "(done, unconfirmed) [mail 2026-12-04]")
+        self.assertEqual(whom.lint(pushy), [])
+        self.assertNotIn("Send the revised contract.", whom.merge(FULL, pushy))
+
+    def test_a_program_may_add_a_proposed_mutual_entry_and_no_other_kind(self):
+        fresh = swap(FRESH + """
 ## Mutual
 - M1 proposed 2026-12-04: Dana speaks on the opening panel.
   - theirs: [mail 2026-12-04]
-- M2 attested 2026-12-04: Acme adds a booth for $5,000.
+- M2 2026-12-04: Acme adds a booth for $5,000.
   - mine: [mail 2026-12-04]
   - theirs: [mail 2026-12-04]
 - M3 proposed 2026-11-20: Dana joins the summit programme committee.
   - mine: [meeting-notes 2026-11-20]
-""").replace("(open, unconfirmed) [mail 2026-12-04]", "(open, unconfirmed, from M1) [mail 2026-12-04]")
+- M4 done 2026-12-02: Acme sends its logo files.
+  - mine: [mail 2026-12-02]
+  - theirs: [mail 2026-12-02]
+  - done: Received. [mail 2026-12-03]
+""", "(unconfirmed) [mail 2026-12-04]", "(unconfirmed, from M1) [mail 2026-12-04]")
+        self.assertEqual(whom.lint(fresh), [])
         text = whom.merge(FULL, fresh)
         self.assertEqual(whom.lint(text), [])
         merged = whom.to_json(text)
-        self.assertEqual(merged["mutual"][:3], self.kept["mutual"])  # M1-M3 are the holder's, unchanged
+        self.assertEqual(merged["mutual"][:3], self.before["mutual"])  # M1 to M3 are the owner's, unchanged
         added = merged["mutual"][3:]
-        self.assertEqual([(t["id"], t["status"], t["statement"]) for t in added],
-                         [("M4", "proposed", "Dana speaks on the opening panel.")])  # not the attested one, not the duplicate
-        found = [o for o in merged["owed"] if not o["confirmed"]][0]
+        self.assertEqual([(m["id"], m["status"], m["statement"]) for m in added],
+                         [("M4", "proposed", "Dana speaks on the opening panel.")])  # not the agreed one, the done one or the duplicate
+        found = [o for o in merged["open"] if not o["confirmed"]][0]
         self.assertEqual(found["from"], "M4")  # follows the Mutual entry to its new id
 
-    def test_if_the_producer_no_longer_knows_them_the_kept_record_stands(self):
+    def test_if_the_producer_no_longer_knows_them_the_file_stands(self):
         self.assertEqual(whom.merge(FULL, read("unknown.whom.md")), FULL)
 
-    def test_quotes_kept_from_the_holder_keep_the_tier_honest(self):
-        self.assertEqual(self.merged["tier"], "quoted")
+    def test_a_record_dated_before_the_file_changes_nothing(self):
+        self.assertEqual(whom.merge(FULL, swap(FRESH, "as_of: 2026-12-05", "as_of: 2026-11-01")), FULL)
+        self.assertEqual(whom.merge(FULL, swap(FRESH, "as_of: 2026-12-05", "as_of: today")), FULL)
+        same_day = swap(FRESH, "as_of: 2026-12-05", "as_of: 2026-11-28")
+        self.assertNotEqual(whom.merge(FULL, same_day), FULL)
+
+    def test_quotes_kept_from_the_owner_keep_quotes_yes(self):
+        self.assertEqual(whom.parse(FRESH)["meta"]["quotes"], "no")
+        self.assertEqual(self.merged["quotes"], "yes")
+
+    def test_a_refresh_is_stable(self):
+        self.assertEqual(whom.merge(self.merged_text, FRESH), self.merged_text)
 
 
-class KeptFile(unittest.TestCase):
-    """One file per person: the format's four sections plus whatever the holder keeps beside them."""
+class Log(unittest.TestCase):
+    """The interaction log: dated History entries. A refresh adds to it and never removes from it."""
 
     def setUp(self):
-        self.kept = read("dana-okafor.kept.whom.md")
+        self.merged = whom.merge(FULL, FRESH)
+        self.lines = self.merged.splitlines()
 
-    def test_private_sections_and_keys_are_fine_in_a_kept_file_and_refused_in_a_served_record(self):
-        self.assertEqual(whom.lint(self.kept, kept=True), [])
-        strict = whom.lint(self.kept)
-        self.assertTrue(any("`## Call log` is not one of" in p for p in strict), strict)
+    def test_a_past_dated_entry_survives_a_refresh_byte_for_byte(self):
+        log = [line for line in FULL.splitlines() if re.match(r"- 2026-(09|11)-\d\d: ", line)]
+        self.assertEqual(len(log), 4)
+        for line in log:
+            self.assertNotIn(line, FRESH)  # the fresh record does not carry them
+            self.assertIn(line, self.lines)
+
+    def test_an_entry_that_was_scheduled_joins_the_log_once_its_date_has_passed(self):
+        was_scheduled = "- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]"
+        self.assertIn(was_scheduled, FULL)
+        self.assertIn(was_scheduled, self.lines)  # as the file had it; the fresh copy of the same entry is not added
+        self.assertEqual(self.merged.count("Contract review call."), 1)
+
+    def test_a_new_dated_entry_is_added_once(self):
+        new = "- 2026-12-01: Email. Dana sent the draft contract. [mail 2026-12-01]"
+        self.assertNotIn(new, FULL)
+        self.assertEqual(self.lines.count(new), 1)
+        again = whom.merge(self.merged, FRESH)
+        self.assertEqual(again.splitlines().count(new), 1)
+        self.assertEqual(again, self.merged)
+
+    def test_the_same_entry_in_other_case_and_spacing_is_not_added_again(self):
+        echo = FRESH + "- O4 They will: Check the dates. (unconfirmed) [mail 2026-12-04]\n"
+        echo = swap(echo, "- 2026-12-01: Email.", "- 2026-11-20:  call. dana RAISED the programme committee; "
+                    "I said I would think about it. [meeting-notes 2026-12-05]\n- 2026-12-01: Email.")
+        merged = whom.merge(FULL, echo)
+        self.assertEqual(len([line for line in merged.splitlines() if line.startswith("- 2026-11-20")]), 1)
+        self.assertIn("- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. "
+                      "[meeting-notes 2026-11-20]", merged.splitlines())
+
+    def test_a_scheduled_entry_that_is_no_longer_in_the_fresh_record_is_removed(self):
+        cancelled = "- 2026-12-20 09:00: Venue walkthrough. [calendar 2026-11-28]"
+        file = swap(FULL, "- 2026-12-03 10:00: Contract review call.", cancelled + "\n- 2026-12-03 10:00: Contract review call.")
+        self.assertEqual(whom.lint(file), [])
+        merged = whom.merge(file, FRESH)
+        self.assertNotIn("Venue walkthrough", merged)
+        self.assertIn("- 2026-12-10 15:00: Follow-up call. [calendar 2026-12-05]", merged.splitlines())
+
+    def test_an_owners_next_line_survives_and_an_unconfirmed_one_is_replaced(self):
+        own = "- Next: Call Dana about the keynote slot. [notes 2026-11-27]"
+        file = swap(FULL, "- Next: Send the deck", own + "\n- Next: Send the deck")
+        merged = whom.merge(file, FRESH).splitlines()
+        self.assertIn(own, merged)
+        self.assertEqual([line for line in merged if "Send the deck before the 3 December call." in line], [])
+        self.assertIn("- Next: Send the revised contract back by Friday. (unconfirmed) [suggested 2026-12-05]", merged)
+
+    def test_a_labelled_line_a_program_did_not_mark_is_not_added(self):
+        unmarked = swap(FRESH, "by Friday. (unconfirmed) [suggested 2026-12-05]", "by Friday. [suggested 2026-12-05]")
+        self.assertEqual(whom.lint(unmarked), [])
+        self.assertNotIn("Send the revised contract back by Friday.", whom.merge(FULL, unmarked))
+
+    def test_history_is_summary_lines_then_labelled_lines_then_dated_entries_newest_first(self):
+        own = "- Waiting on: Their legal review. [mail 2026-11-25]"
+        file = swap(FULL, "- Next: Send the deck", own + "\n- Next: Send the deck")
+        view = whom.to_json(whom.merge(file, FRESH))
+        self.assertEqual(history_kinds(view), ["summary"] + ["labelled"] * 3 + ["dated"] * 7)
+        # The program's fresh labelled line, then the owner's in their order, then the line filed from Open.
+        self.assertEqual([h["label"] for h in view["history"][1:4]], ["Next", "Waiting on", "Kept"])
+        stamps = [(h["date"], h["time"] or "") for h in view["history"][4:]]
+        self.assertEqual(stamps, sorted(stamps, reverse=True))
+        self.assertEqual(stamps[0], ("2026-12-10", "15:00"))  # what is scheduled has the latest date
+        self.assertEqual(stamps[-1], ("2026-09-10", ""))
+
+    def test_loose_text_inside_history_is_kept(self):
+        file = swap(FULL, "## History\n", "## History\nShe prefers the phone for anything urgent.\n")
+        merged = whom.merge(file, FRESH)
+        self.assertIn("## History\nShe prefers the phone for anything urgent.\n- Last contact 2026-12-03", merged)
+        self.assertEqual(whom.merge(merged, FRESH), merged)
+
+
+class Filing(unittest.TestCase):
+    """An Open line the owner marked `done` or `dropped` is filed under History by the next refresh."""
+
+    MARKED = swap(FULL, """- O1 I will: Send the sponsor deck and the gold-tier terms. (due 2026-11-30, from M2) [meeting-notes 2026-11-16]
+- O2 They will: Return the signed order form. (from M2) [mail 2026-11-17]
+- O3 I will: Introduce Dana to our venue lead. (done) [mail 2026-10-02]
+""", """- O1 I will: Send the sponsor deck. (done, due 2026-11-30, from M2) [meeting-notes 2026-11-16] [mail 2026-11-29]
+- O2 They will: Return the signed order form. (done) [mail 2026-11-17]
+- O3 I will: Share the full attendee list. (dropped) [notes 2026-11-02]
+- O4 They will: Send a draft press release. (from M2, dropped) [mail 2026-10-30]
+- O5 I will: Book the venue walkthrough. [mail 2026-11-21]
+""")
+    FILED = ["- Kept: Send the sponsor deck. [meeting-notes 2026-11-16] [mail 2026-11-29]",
+             "- They kept: Return the signed order form. [mail 2026-11-17]",
+             "- Dropped: Share the full attendee list. [notes 2026-11-02]",
+             "- They dropped: Send a draft press release. [mail 2026-10-30]"]
+
+    def test_until_a_refresh_runs_a_marked_line_sits_in_open(self):
+        self.assertEqual(whom.lint(self.MARKED), [])
+        self.assertEqual([(o["by"], o["state"]) for o in whom.to_json(self.MARKED)["open"]],
+                         [("me", "done"), ("them", "done"), ("me", "dropped"), ("them", "dropped"), ("me", "open")])
+
+    def test_a_refresh_files_each_marked_line_under_the_label_for_who_said_it_and_how_it_ended(self):
+        merged = whom.merge(self.MARKED, FRESH)
+        self.assertEqual(whom.lint(merged), [])
+        for line in self.FILED:
+            self.assertNotIn(line, self.MARKED)
+        labelled = [line for line in merged.splitlines() if re.match(r"- (They )?(kept|dropped): ", line, re.I)]
+        self.assertEqual(labelled, self.FILED)  # same text, same source tags, no `due` and no `from`
+        view = whom.to_json(merged)
+        self.assertEqual([(o["id"], o["text"], o["confirmed"]) for o in view["open"]],
+                         [("O5", "Book the venue walkthrough.", True), ("O6", "Send the revised contract.", False),
+                          ("O7", "send the sponsor deck and the gold-tier terms.", False),
+                          ("O8", "Introduce Dana to our venue lead.", False)])
+        self.assertEqual([h["label"] for h in view["history"] if h["label"] and h["confirmed"]],
+                         ["Kept", "They kept", "Dropped", "They dropped"])
+
+    def test_a_filed_promise_is_not_found_again(self):
+        echo = FRESH + ("- O4 I will: send the  sponsor deck. (unconfirmed) [mail 2026-11-16]\n"
+                        "- O5 They will: Send a draft press release. (unconfirmed) [mail 2026-10-30]\n")
+        self.assertEqual(whom.lint(echo), [])
+        once = whom.merge(self.MARKED, echo)
+        twice = whom.merge(once, echo)
+        for merged in (once, twice):
+            texts = [o["text"].lower() for o in whom.to_json(merged)["open"]]
+            self.assertNotIn("send the  sponsor deck.", texts)
+            self.assertNotIn("send a draft press release.", texts)
+            self.assertIn("send the revised contract.", texts)  # something new is still found
+        self.assertEqual(twice, once)
+
+    def test_kept_and_dropped_lines_survive_a_refresh_byte_for_byte_and_stop_the_promise_being_found_again(self):
+        kept = "- Kept: Introduce Dana to our venue lead.   [mail 2026-10-02]"
+        dropped = "- They dropped: Send the 2025 attendee list. [notes 2026-11-02]"
+        file = swap(FULL, "- O3 I will: Introduce Dana to our venue lead. (done) [mail 2026-10-02]\n", "")
+        file = swap(file, "- Next: Send the deck", kept + "\n" + dropped + "\n- Next: Send the deck")
+        self.assertEqual(whom.lint(file), [])
+        echo = FRESH + "- O4 They will: SEND the 2025  attendee list. (unconfirmed) [mail 2026-10-01]\n"
+        offered = [o["text"] for o in whom.to_json(echo)["open"]]
+        self.assertIn("Introduce Dana to our venue lead.", offered)
+        self.assertIn("SEND the 2025  attendee list.", offered)
+        merged = whom.merge(file, echo)
+        self.assertIn(kept, merged.splitlines())  # exactly as typed, odd spacing included
+        self.assertIn(dropped, merged.splitlines())
+        self.assertEqual([o["text"] for o in whom.to_json(merged)["open"] if not o["confirmed"]], ["Send the revised contract."])
+        self.assertEqual(whom.merge(merged, echo), merged)
+
+    def test_a_line_the_program_found_and_the_owner_marked_is_filed_too(self):
+        file = swap(FILE, "Return the signed order form. (unconfirmed) [", "Return the signed order form. (done, unconfirmed) [")
+        merged = whom.merge(file, FRESH)
+        self.assertIn("- They kept: Return the signed order form. [mail 2026-11-17]", merged.splitlines())
+        self.assertNotIn("Return the signed order form.", [o["text"] for o in whom.to_json(merged)["open"]])
+
+
+class WholeFile(unittest.TestCase):
+    """One file per person: the format's four sections plus whatever the owner keeps beside them."""
+
+    def test_private_sections_and_keys_are_fine_in_a_file_and_refused_in_a_record(self):
+        self.assertEqual(whom.lint(FILE, file=True), [])
+        strict = whom.lint(FILE)
+        self.assertTrue(any("`## Prep` is not one of" in p for p in strict), strict)
         self.assertTrue(any("`relationship` is not a key the format defines" in p for p in strict), strict)
 
     def test_serving_leaves_everything_private_behind(self):
-        served = whom.serve(self.kept)
+        served = whom.serve(FILE)
         self.assertEqual(whom.lint(served), [])
-        for private in ("## Private", "Under pressure", "budget owner", "Call log", "Ideas", "opening panel",
-                        "relationship:", "tags:", "met:", "Keep her copied"):
-            self.assertIn(private, self.kept)
+        for private in ("## Private", "Under pressure", "Her manager", "## Prep", "January board meeting", "Ideas",
+                        "opening panel", "relationship:", "tags:", "met:", "Keep her copied"):
+            self.assertIn(private, FILE)
             self.assertNotIn(private, served)
         view = whom.to_json(served)
-        self.assertEqual([c["id"] for c in view["owed"]], ["O1", "O2"])
+        self.assertEqual([o["id"] for o in view["open"]], ["O1", "O2"])
         self.assertEqual(view["mutual"][0]["id"], "M1")
 
     def test_the_json_view_and_a_trimmed_record_never_include_private_content(self):
-        self.assertIn("pressure", self.kept)
-        self.assertNotIn("pressure", str(whom.to_json(self.kept)))
-        cut = whom.trim(self.kept, 5000)
-        self.assertNotIn("Call log", cut)
+        self.assertIn("pressure", FILE)
+        self.assertNotIn("pressure", str(whom.to_json(FILE)))
+        cut = whom.trim(FILE, 5000)
+        self.assertNotIn("Prep", cut)
         self.assertNotIn("relationship", cut)
         self.assertEqual(whom.lint(cut), [])
 
     def test_a_refresh_changes_only_what_the_program_owns(self):
-        fresh = Keeping.FRESH
-        merged = whom.merge(self.kept, fresh)
-        self.assertEqual(whom.lint(merged, kept=True), [])
-        before, after = self.kept.split("\n"), merged.split("\n")
-        # Every line the holder wrote is still there, byte for byte.
+        merged = whom.merge(FILE, FRESH)
+        self.assertEqual(whom.lint(merged, file=True), [])
+        before, after = FILE.split("\n"), merged.split("\n")
+        # Every line that is the owner's, and every log entry, is still there byte for byte.
         for line in before:
-            program_owned = (line.startswith(("as_of:", "emails:", "title:", "tier:"))
-                             or "Last contact 2026-11-20" in line or "2026-12-03 10:00" in line
-                             or "unconfirmed" in line)
+            program_owned = (line.startswith(("as_of:", "fresh_until:", "emails:", "title:"))
+                             or "Last contact 2026-11-20" in line or "unconfirmed" in line)
             if not program_owned:
                 self.assertIn(line, after, line)
         # Private sections keep their place and their text.
-        self.assertIn("## Call log\n2026-11-20: Dana raised the programme committee. I said I'd think about it.", merged)
-        self.assertLess(merged.index("## Mutual"), merged.index("## Call log"))
+        self.assertIn("## Prep\nAsk about Acme's January board meeting before the contract call.\n", merged)
+        self.assertLess(merged.index("## Mutual"), merged.index("## Prep"))
         self.assertIn("## Private\n- Under pressure to show results from the sponsorship by Q2. [call 2026-11-20]\n"
-                      "- Her budget owner leaves in January. Do not raise it unless she does. [call 2026-11-20]\n", merged)
+                      "- Her manager leaves in January. Do not raise it unless she does. [call 2026-11-20]\n", merged)
         self.assertIn("relationship: customer\nmet: 2024-10-12\ntags: [sponsor, summit-2027]", merged)
         # The program's parts are new.
-        self.assertIn("as_of: 2026-12-05", merged)
-        self.assertIn("title: VP Partnerships", merged)
-        self.assertIn("- Last contact 2026-12-03, a call. [calendar 2026-12-03]", merged)
+        self.assertIn("as_of: 2026-12-05", after)
+        self.assertIn("fresh_until: 2026-12-12", after)
+        self.assertIn("title: VP Partnerships", after)
+        self.assertIn("- Last contact 2026-12-03, a call. [calendar 2026-12-03]", after)
         self.assertNotIn("Last contact 2026-11-20", merged)
-        self.assertIn("- 2026-12-10 15:00: Follow-up call. [calendar 2026-12-05]", merged)
-        # The old unconfirmed find is gone, the new one is in, and the confirmed entry was not found again.
-        owed = whom.to_json(merged)["owed"]
-        self.assertEqual([(c["id"], c["confirmed"], c["text"]) for c in owed],
+        self.assertNotIn("Send the deck before the 3 December call.", merged)
+        self.assertIn("- 2026-12-10 15:00: Follow-up call. [calendar 2026-12-05]", after)
+        # The old unconfirmed find is gone, the new ones are in, and the owner's line was not found again.
+        lines = whom.to_json(merged)["open"]
+        self.assertEqual([(o["id"], o["confirmed"], o["text"]) for o in lines],
                          [("O1", True, "Send the sponsor deck and the gold-tier terms."),
-                          ("O2", False, "Send the revised contract.")])
+                          ("O2", False, "Send the revised contract."),
+                          ("O3", False, "Introduce Dana to our venue lead.")])
 
     def test_a_refresh_is_stable(self):
-        once = whom.merge(self.kept, Keeping.FRESH)
-        self.assertEqual(whom.merge(once, Keeping.FRESH), once)
+        once = whom.merge(FILE, FRESH)
+        self.assertEqual(whom.merge(once, FRESH), once)
 
     def test_a_file_with_only_private_notes_gains_the_sections_above_them(self):
         notes_only = """---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-01-01
-known: true
 identity: confirmed
-tier: derived
+quotes: no
 name: Dana Okafor
 status: active
 ---
@@ -452,14 +875,44 @@ Met at the fall meetup. Sponsor lead.
 ## Interactions
 - 2026-11-20 call about the committee
 """
-        merged = whom.merge(notes_only, Keeping.FRESH)
-        self.assertEqual(whom.lint(merged, kept=True), [])
+        merged = whom.merge(notes_only, FRESH)
+        self.assertEqual(whom.lint(merged, file=True), [])
         order = [line[3:] for line in merged.split("\n") if line.startswith("## ")]
-        self.assertEqual(order, ["Who", "History", "Owed", "Context", "Interactions"])
+        self.assertEqual(order, ["Who", "History", "Open", "Context", "Interactions"])
         self.assertIn("## Context\nMet at the fall meetup. Sponsor lead.\n\n## Interactions\n- 2026-11-20 call about the committee\n", merged)
         self.assertIn("status: active", merged)
         # Who was empty, so the program may fill it once.
         self.assertIn("- Works at Acme Robotics. [contacts 2026-12-05]", merged)
+
+
+class CommandLine(unittest.TestCase):
+    def run_main(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = whom.main(["whom.py"] + list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_lint_checks_a_record_and_with_file_a_whole_file(self):
+        path = os.path.join(ROOT, "examples", "dana-okafor.file.whom.md")
+        self.assertEqual(self.run_main("lint", "--file", path)[0], 0)
+        code, out, _ = self.run_main("lint", path)
+        self.assertEqual(code, 1)
+        self.assertIn("`## Private` is not one of", out)
+
+    def test_trim_takes_max_chars(self):
+        path = os.path.join(ROOT, "examples", "dana-okafor.whom.md")
+        code, out, _ = self.run_main("trim", path, "--max-chars", "900")
+        self.assertEqual((code, out), (0, SMALL))
+        code, out, err = self.run_main("trim", path, "--budget", "900")
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--max-chars", err)
+
+    def test_the_usage_text_names_no_retired_flag(self):
+        code, _, err = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("lint [--file]", err)
+        for retired in ("--kept", "--budget", "holder"):
+            self.assertNotIn(retired, err)
 
 
 if __name__ == "__main__":

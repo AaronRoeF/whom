@@ -1,10 +1,9 @@
 ---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-11-28
-known: false
 identity: ambiguous
-tier: derived
+quotes: no
 query: Dana
 candidates: ["Dana Okafor <dana@acme-robotics.example>", "Dana Okoro <dana@okoro-design.example>"]
 ---

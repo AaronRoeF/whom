@@ -1,13 +1,12 @@
 ---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-11-28
-known: false
 identity: unknown
-tier: derived
+quotes: no
 query: lee@northwind.example
 ---
 
 # Unknown
 
-No record of this person.
+Nothing is known about this person.

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Reference reader for WHOM.md, version 0.1. Standard library only.
 
-    python3 whom.py lint [--kept] FILE...   check files against the spec
-    python3 whom.py json FILE               print the JSON view of a record
-    python3 whom.py serve FILE              print what may be handed to a program: no private notes
-    python3 whom.py trim FILE --budget N    print the record cut to fit N characters
-    python3 whom.py merge KEPT FRESH        refresh a kept file without touching what its holder wrote
-    python3 whom.py match "STATEMENT" DATE  print a Mutual entry's match code
+    python3 whom.py lint [--file] FILE...     check records against the spec; with --file, check whole files
+    python3 whom.py json FILE                 print the JSON view of a record
+    python3 whom.py serve FILE                print the record a program may be handed: no private notes
+    python3 whom.py trim FILE --max-chars N   print the record cut to fit N characters
+    python3 whom.py merge FILE FRESH          refresh a file with a newly produced record
+    python3 whom.py match "STATEMENT" DATE    print a Mutual entry's match code
+
+A file is the whole file its owner keeps, Private section included. A record
+is what a program is handed: the four sections and nothing private.
 
 This file is the executable form of SPEC.md. Where the two disagree, that is a
 bug in one of them: please report it.
@@ -17,34 +20,38 @@ import re
 import sys
 
 VERSION = "0.1"
-SECTIONS = ["Who", "History", "Owed", "Mutual"]
+SECTIONS = ["Who", "History", "Open", "Mutual"]
 IDENTITY = {"confirmed", "probable", "ambiguous", "unknown"}
-TIERS = {"derived", "quoted"}
-OWED_STATUS = {"open", "done", "dropped"}
-MUTUAL_STATUS = {"proposed", "attested", "disputed", "superseded"}
-MUTUAL_KEYS = {"why", "instead of", "mine", "theirs", "produced", "supersedes", "superseded by", "match"}
+KNOWN = {"confirmed", "probable"}  # the identities that mean a known person
+QUOTES = {"no", "yes"}
+OPEN_MARKS = {"done", "dropped"}
+MUTUAL_WORDS = {"proposed", "done", "superseded"}  # an entry with none of these words is agreed
+MUTUAL_KEYS = {"why", "instead of", "mine", "theirs", "done", "supersedes", "superseded by", "match"}
+# Where a marked Open line is filed in History, by who said it and how it was marked.
+FILED = {("me", "done"): "Kept", ("them", "done"): "They kept",
+         ("me", "dropped"): "Dropped", ("them", "dropped"): "They dropped"}
 LIST_KEYS = {"emails", "phones", "handles", "candidates", "omitted"}
-# Front-matter keys the format defines. Any other key in a kept file is the holder's own.
-DEFINED_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "emails", "phones", "handles",
-                "org", "title", "uid", "query", "candidates", "budget", "omitted", "purpose")
-# Of those, the ones a program rewrites when it refreshes a kept file.
-PROGRAM_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "emails", "phones", "handles",
+# Front-matter keys the format defines. Any other key in a file is the owner's own.
+DEFINED_KEYS = ("whom", "owner", "as_of", "fresh_until", "identity", "quotes", "name", "emails", "phones", "handles",
+                "org", "title", "uid", "query", "candidates", "max_chars", "omitted", "purpose")
+# Of those, the ones a program rewrites when it refreshes a file.
+PROGRAM_KEYS = ("whom", "owner", "as_of", "fresh_until", "identity", "quotes", "name", "emails", "phones", "handles",
                 "org", "title", "purpose")
-HEADER_FLOOR = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "query", "candidates", "budget",
-                "omitted")
+HEADER_FLOOR = ("whom", "owner", "as_of", "identity", "quotes", "name", "query", "candidates", "max_chars", "omitted")
 
 DATE = r"\d{4}-\d{2}-\d{2}"
 TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
 TAGS_AT_END = re.compile(r"((?:\s*\[[^\[\]]+\])+)\s*$")
-OWED = re.compile(r"^(O\d+) (I owe|They owe): (.+?) \(([^()]*)\)$")
-MUTUAL = re.compile(r"^(M\d+) (\w+) (%s): (.+)$" % DATE)
+OPEN = re.compile(r"^(O\d+) (I will|They will): (.+?)(?: \(([^()]*)\))?$")
+MUTUAL = re.compile(r"^(M\d+)(?: ([A-Za-z]+))? (%s): (.+)$" % DATE)
 DATED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
 QUOTE = re.compile(r'"([^"]*)"')
 LABEL = re.compile(r"^([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}): (.+)$")
+UNCONFIRMED = re.compile(r"\s*\(unconfirmed\)$")
 
 
 class WhomError(ValueError):
-    """The text is not a WHOM.md record at all (as opposed to a lint finding)."""
+    """The text is not a WHOM.md document at all (as opposed to a lint finding)."""
 
 
 # ---------------------------------------------------------------- parsing
@@ -85,7 +92,7 @@ def _split(text):
     """Return (front-matter lines, body lines). Raises WhomError if there is no front matter."""
     lines = text.replace("\r\n", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
-        raise WhomError("a record starts with a front-matter block between --- lines")
+        raise WhomError("a WHOM.md document starts with a front-matter block between --- lines")
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
             return lines[1:i], lines[i + 1:]
@@ -129,11 +136,16 @@ def _split_sources(text):
     return text[: match.start()].strip(), sources
 
 
+def _same(text):
+    """Text as it is compared: case and white space do not count."""
+    return " ".join(text.lower().split())
+
+
 def parse(text):
-    """Parse a record into a plain dict. Raises WhomError if it has no usable shape.
+    """Parse a document into a plain dict. Raises WhomError if it has no usable shape.
 
     `sections` holds the four sections the format defines. Any other `## `
-    section is the holder's private notes: its name is listed in `private`
+    section is the owner's private notes: its name is listed in `private`
     and its content is not interpreted.
     """
     front, body = _split(text)
@@ -166,65 +178,98 @@ def parse(text):
 
 # ---------------------------------------------------------------- reading items
 
-def read_claim(item):
-    text, sources = _split_sources(item["line"])
-    return {"text": text, "sources": sources}
+def _claim(line):
+    """A Who or History line as (text, confirmed, sources). `(unconfirmed)` comes last, before the source tags."""
+    text, sources = _split_sources(line)
+    marked = UNCONFIRMED.search(text)
+    if marked:
+        return text[: marked.start()].strip(), False, sources
+    return text, True, sources
+
+
+def _label(text):
+    """Split `Label: text` into (label, text). Any label is allowed. The label is None when there is none."""
+    match = LABEL.match(text)
+    if match:
+        return match.group(1), match.group(2)
+    return None, text
 
 
 def read_who(item):
-    """A Who item: a claim, which may begin with a label (`Family: Two children.`). Any label is allowed."""
-    text, sources = _split_sources(item["line"])
-    match = LABEL.match(text)
+    """A Who line: a claim, which may begin with a label (`Family: Two children.`)."""
+    text, confirmed, sources = _claim(item["line"])
+    label, text = _label(text)
+    return {"label": label, "text": text, "confirmed": confirmed, "sources": sources}
+
+
+def read_entry(item):
+    """A History line. One of three kinds, told apart by how the line begins:
+
+    a dated entry (`2026-12-03 10:00: Contract review call.`), a labelled line
+    (`Next: Send the deck.`), or a summary line (anything else).
+    """
+    text, confirmed, sources = _claim(item["line"])
+    out = {"label": None, "date": None, "time": None, "text": text, "confirmed": confirmed, "sources": sources}
+    match = DATED.match(text)
     if match:
-        return {"label": match.group(1), "text": match.group(2), "sources": sources}
-    return {"label": None, "text": text, "sources": sources}
+        out["date"], out["time"], out["text"] = match.groups()
+    else:
+        out["label"], out["text"] = _label(text)
+    return out
 
 
-def read_owed(item):
+def read_open(item):
+    """An Open line: `O1 I will: what. (due 2026-11-30, from M2)`. The parentheses are optional."""
     text, sources = _split_sources(item["line"])
-    match = OWED.match(text)
+    match = OPEN.match(text)
     if not match:
         return None
     ident, who, what, detail = match.groups()
-    out = {"id": ident, "owes": "me" if who == "I owe" else "them", "text": what,
-           "status": None, "confirmed": True, "due": None, "from": None, "sources": sources}
-    for part in [p.strip() for p in detail.split(",") if p.strip()]:
-        if part in OWED_STATUS:
-            out["status"] = part
+    out = {"id": ident, "by": "me" if who == "I will" else "them", "text": what, "state": "open",
+           "confirmed": True, "due": None, "from": None, "sources": sources, "marks": [], "unknown": []}
+    for part in [p.strip() for p in (detail or "").split(",") if p.strip()]:
+        if part in OPEN_MARKS:
+            out["marks"].append(part)
         elif part == "unconfirmed":
-            # Found by a program; the holder has not said it is real.
+            # A program wrote the line; the owner has not said it is real.
             out["confirmed"] = False
         elif part.startswith("due "):
             out["due"] = part[4:].strip()
         elif part.startswith("from "):
             out["from"] = part[5:].strip()
         else:
-            out.setdefault("unknown", []).append(part)
+            out["unknown"].append(part)
+    if len(set(out["marks"])) == 1:
+        out["state"] = out["marks"][0]
     return out
 
 
+def _open_line(entry):
+    """Write an Open line from its parts."""
+    detail = ["due %s" % entry["due"]] if entry["due"] else []
+    detail += ["from %s" % entry["from"]] if entry["from"] else []
+    detail += entry["marks"] + ([] if entry["confirmed"] else ["unconfirmed"]) + entry["unknown"]
+    line = "%s %s: %s" % (entry["id"], "I will" if entry["by"] == "me" else "They will", entry["text"])
+    if detail:
+        line += " (%s)" % ", ".join(detail)
+    return " ".join([line] + ["[%s %s]" % (s["label"], s["date"]) for s in entry["sources"]])
+
+
 def read_mutual(item):
+    """A Mutual entry. With no status word on its first line the entry is agreed."""
     match = MUTUAL.match(item["line"])
     if not match:
         return None
-    ident, status, date, statement = match.groups()
-    out = {"id": ident, "status": status, "date": date, "statement": statement.strip(), "fields": {}}
+    ident, word, date, statement = match.groups()
+    out = {"id": ident, "status": word or "agreed", "date": date, "statement": statement.strip(),
+           "word": word, "fields": {}, "unknown": []}
     for sub in item["sub"]:
         if ":" not in sub:
-            out.setdefault("unknown", []).append(sub)
+            out["unknown"].append(sub)
             continue
         key, value = sub.split(":", 1)
         out["fields"][key.strip().lower()] = value.strip()
     return out
-
-
-def read_entry(item):
-    """A History item: a claim, which may begin with a date (`2026-12-03 10:00: Contract review call.`)."""
-    text, sources = _split_sources(item["line"])
-    match = DATED.match(text)
-    if match:
-        return {"date": match.group(1), "time": match.group(2), "text": match.group(3), "sources": sources}
-    return {"date": None, "time": None, "text": text, "sources": sources}
 
 
 def _evidence(value):
@@ -235,18 +280,19 @@ def _evidence(value):
 
 
 def match_code(statement, date):
-    """The same for two people who recorded the same Mutual entry on the same date."""
+    """A short hash of an agreed statement and its date. Two people who recorded the same thing get the same code."""
     canonical = " ".join(statement.lower().split()).rstrip(".") + "|" + date
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- lint
 
-def lint(text, kept=False):
-    """Return a list of problems. An empty list means the record conforms.
+def lint(text, file=False):
+    """Return a list of problems. An empty list means the text conforms.
 
-    A record handed to a program has only the four sections. A kept file
-    (`kept=True`) may also hold the holder's private sections.
+    A record is what a program is handed: the four sections and the defined
+    keys only. A file (`file=True`) is the whole file its owner keeps, and
+    may also hold a Private section and anything else of the owner's.
     """
     try:
         record = parse(text)
@@ -257,41 +303,35 @@ def lint(text, kept=False):
 
     if str(meta.get("whom")) != VERSION:
         say("front matter: `whom` must be %s" % VERSION)
-    for key in ("holder", "as_of", "identity", "tier"):
-        if not meta.get(key) and meta.get(key) is not False:
+    for key in ("owner", "as_of", "identity", "quotes"):
+        if key not in meta or meta[key] == "":
             say("front matter: `%s` is required" % key)
-    if "known" not in meta or not isinstance(meta["known"], bool):
-        say("front matter: `known` must be true or false")
-    if meta.get("as_of") and not re.fullmatch(DATE, str(meta["as_of"])):
-        say("front matter: `as_of` must be a date, YYYY-MM-DD")
+    for key in ("as_of", "fresh_until"):
+        if meta.get(key) and not re.fullmatch(DATE, str(meta[key])):
+            say("front matter: `%s` must be a date, YYYY-MM-DD" % key)
     if meta.get("identity") and meta["identity"] not in IDENTITY:
         say("front matter: `identity` must be one of %s" % ", ".join(sorted(IDENTITY)))
-    if meta.get("tier") and meta["tier"] not in TIERS:
-        say("front matter: `tier` must be derived or quoted")
+    if meta.get("quotes", "") != "" and meta["quotes"] not in QUOTES:
+        say("front matter: `quotes` must be no or yes")
     if not record["title"]:
         say("the body must start with a `# ` title")
 
-    known = meta.get("known") is True
-    if known:
+    if meta.get("identity") in KNOWN:
         if not meta.get("name"):
             say("front matter: a known person needs `name`")
-        if meta.get("identity") in ("ambiguous", "unknown"):
-            say("front matter: a known person cannot have identity `%s`" % meta["identity"])
-    else:
-        if meta.get("identity") not in ("ambiguous", "unknown"):
-            say("front matter: when `known` is false, identity must be unknown or ambiguous")
-        if meta.get("identity") == "ambiguous" and len(meta.get("candidates") or []) < 2:
+    elif meta.get("identity") in IDENTITY:
+        if meta["identity"] == "ambiguous" and len(meta.get("candidates") or []) < 2:
             say("front matter: an ambiguous answer lists at least two `candidates`")
         if record["sections"]:
             say("a record for an unknown or ambiguous person has no sections")
 
-    if not kept:
+    if not file:
         for name in record["private"]:
-            say("`## %s` is not one of %s. Private sections belong in a kept file and are removed before a record "
+            say("`## %s` is not one of %s. Private sections belong in the file and are removed before a record "
                 "is handed to a program (`whom.py serve`)" % (name, ", ".join(SECTIONS)))
         for key in meta:
             if key not in DEFINED_KEYS:
-                say("front matter: `%s` is not a key the format defines. The holder's own keys stay in the kept file" % key)
+                say("front matter: `%s` is not a key the format defines. The owner's own keys stay in the file" % key)
     seen = [s for s in record["order"] if s in SECTIONS]
     if seen != sorted(seen, key=SECTIONS.index) or len(seen) != len(set(seen)):
         say("the sections %s must appear at most once each and in that order" % ", ".join(SECTIONS))
@@ -307,75 +347,79 @@ def lint(text, kept=False):
 
     for section in ("Who", "History"):
         for n, item in enumerate(record["sections"].get(section, []), 1):
-            need_sources("%s line %d" % (section, n), read_claim(item)["sources"])
+            need_sources("%s line %d" % (section, n), _claim(item["line"])[2])
 
-    owed_ids, mutual_ids = set(), set()
-    owed = [read_owed(i) for i in record["sections"].get("Owed", [])]
+    open_ids, mutual_ids = set(), set()
+    opens = [read_open(i) for i in record["sections"].get("Open", [])]
     mutual = [read_mutual(i) for i in record["sections"].get("Mutual", [])]
-    for n, entry in enumerate(owed, 1):
+    for n, entry in enumerate(opens, 1):
         if entry is None:
-            say("Owed line %d: expected `O1 I owe: what. (open, due 2026-11-30, from M1) [source date]`" % n)
+            say("Open line %d: expected `O1 I will: what. (due 2026-11-30, from M1) [source date]`" % n)
             continue
-        if entry["id"] in owed_ids:
-            say("Owed: %s is used twice" % entry["id"])
-        owed_ids.add(entry["id"])
-        if entry["status"] not in OWED_STATUS:
-            say("Owed %s: state one of open, done, dropped" % entry["id"])
+        if entry["id"] in open_ids:
+            say("Open: %s is used twice" % entry["id"])
+        open_ids.add(entry["id"])
+        if len(set(entry["marks"])) > 1:
+            say("Open %s: a line is marked `done` or `dropped`, not both" % entry["id"])
         if entry["due"] and not re.fullmatch(DATE, entry["due"]):
-            say("Owed %s: `due` must be a date" % entry["id"])
-        if entry.get("unknown"):
-            say("Owed %s: did not understand `%s`" % (entry["id"], "`, `".join(entry["unknown"])))
-        need_sources("Owed %s" % entry["id"], entry["sources"])
+            say("Open %s: `due` must be a date" % entry["id"])
+        if entry["unknown"]:
+            say("Open %s: did not understand `%s`. The parentheses hold `due DATE`, `from M1`, `done`, `dropped` "
+                "or `unconfirmed`" % (entry["id"], "`, `".join(entry["unknown"])))
+        need_sources("Open %s" % entry["id"], entry["sources"])
 
     for n, entry in enumerate(mutual, 1):
         if entry is None:
-            say("Mutual line %d: expected `M1 attested 2026-11-17: the statement both people made.`" % n)
+            say("Mutual line %d: expected `M1 2026-11-17: the statement both people made.`" % n)
             continue
-        ident, fields = entry["id"], entry["fields"]
+        ident, fields, status = entry["id"], entry["fields"], entry["status"]
         if ident in mutual_ids:
             say("Mutual: %s is used twice" % ident)
         mutual_ids.add(ident)
-        if entry["status"] not in MUTUAL_STATUS:
-            say("Mutual %s: status must be one of %s" % (ident, ", ".join(sorted(MUTUAL_STATUS))))
+        if entry["word"] and entry["word"] not in MUTUAL_WORDS:
+            say("Mutual %s: `%s` is not a status word. The words are %s; an agreed entry has none"
+                % (ident, entry["word"], ", ".join(sorted(MUTUAL_WORDS))))
         for key in fields:
             if key not in MUTUAL_KEYS:
                 say("Mutual %s: unknown line `%s:`" % (ident, key))
-        for line in entry.get("unknown", []):
+        for line in entry["unknown"]:
             say("Mutual %s: did not understand `%s`" % (ident, line))
         sides = {side: _evidence(fields[side]) for side in ("mine", "theirs") if side in fields}
         for side, evidence in sides.items():
             need_sources("Mutual %s `%s`" % (ident, side), evidence["sources"])
         # Agreement is never inferred from one side.
-        if entry["status"] in ("attested", "superseded") and len(sides) < 2:
-            say("Mutual %s: `%s` needs evidence from both people (`mine:` and `theirs:`); with one it is `proposed`"
-                % (ident, entry["status"]))
-        if entry["status"] == "proposed" and not sides:
-            say("Mutual %s: a proposal needs `mine:` or `theirs:`" % ident)
-        if entry["status"] == "superseded" and "superseded by" not in fields:
+        if status in ("agreed", "done", "superseded") and len(sides) < 2:
+            say("Mutual %s: %s needs evidence from both people (`mine:` and `theirs:`); with one it is `proposed`"
+                % (ident, "an entry with no status word" if status == "agreed" else "`%s`" % status))
+        if status == "proposed" and not sides:
+            say("Mutual %s: a proposed entry needs `mine:` or `theirs:`" % ident)
+        if status == "superseded" and "superseded by" not in fields:
             say("Mutual %s: a superseded entry names its successor with `superseded by:`" % ident)
+        if status == "done" and not _split_sources(fields.get("done", ""))[1]:
+            say("Mutual %s: a `done` entry says what happened on a `done:` line, with a source" % ident)
+        if status != "done" and "done" in fields:
+            say("Mutual %s: a `done:` line belongs on an entry marked `done`" % ident)
         if "match" in fields and fields["match"] != match_code(entry["statement"], entry["date"]):
             say("Mutual %s: `match` is not the code for this statement and date" % ident)
 
     omitted = {name.lower() for name in meta.get("omitted") or []}
-    trimmed = bool(meta.get("budget"))
-    for entry in [d for d in mutual if d]:
+    trimmed = bool(meta.get("max_chars"))
+    for entry in [m for m in mutual if m]:
         for key in ("supersedes", "superseded by"):
             target = entry["fields"].get(key)
             if target and target not in mutual_ids and not trimmed:
-                say("Mutual %s: `%s: %s` points at a Mutual entry that is not in the record" % (entry["id"], key, target))
-        for target in [p.strip() for p in entry["fields"].get("produced", "").split(",") if p.strip()]:
-            if target not in owed_ids and "owed" not in omitted and not trimmed:
-                say("Mutual %s: `produced: %s` points at an Owed entry that is not in the record" % (entry["id"], target))
-    for entry in [c for c in owed if c]:
+                say("Mutual %s: `%s: %s` points at a Mutual entry that is not here" % (entry["id"], key, target))
+    for entry in [o for o in opens if o]:
         if entry["from"] and entry["from"] not in mutual_ids and "mutual" not in omitted and not trimmed:
-            say("Owed %s: `from %s` points at a Mutual entry that is not in the record" % (entry["id"], entry["from"]))
+            say("Open %s: `from %s` points at a Mutual entry that is not here" % (entry["id"], entry["from"]))
 
-    served = text if not (kept and (record["private"] or record["notes"])) else serve(text)
-    if meta.get("tier") == "derived" and '"' in _body(served):
-        say("tier is `derived`, but the record contains quoted text; use tier `quoted` or remove the quotes")
-    # A header with every section left out is the floor: it may exceed a budget too small to hold it.
-    if isinstance(meta.get("budget"), int) and len(text) > meta["budget"] and record["sections"]:
-        say("the record is %d characters, over its stated budget of %d" % (len(text), meta["budget"]))
+    # In a file, the rule about quotes covers the record a program would be handed, not the private notes.
+    handed = serve(text) if file and (record["private"] or record["notes"]) else text
+    if meta.get("quotes") == "no" and '"' in _body(handed):
+        say("`quotes` is no, but there is quoted text; set `quotes: yes` or remove the quotes")
+    # A header with every section left out is the floor: it may exceed a size limit too small to hold it.
+    if isinstance(meta.get("max_chars"), int) and len(text) > meta["max_chars"] and record["sections"]:
+        say("the record is %d characters, over its stated max_chars of %d" % (len(text), meta["max_chars"]))
     return problems
 
 
@@ -385,34 +429,38 @@ def to_json(text):
     """The JSON view of a record. Holds everything the format defines, and nothing private."""
     record = parse(text)
     meta, sections = record["meta"], record["sections"]
-    subject_keys = ("name", "emails", "phones", "handles", "org", "title", "uid")
+    person_keys = ("name", "emails", "phones", "handles", "org", "title", "uid")
     out = {
         "whom": str(meta.get("whom")),
-        "holder": meta.get("holder"),
+        "owner": meta.get("owner"),
         "as_of": meta.get("as_of"),
-        "known": meta.get("known"),
         "identity": meta.get("identity"),
-        "tier": meta.get("tier"),
-        "subject": {k: meta[k] for k in subject_keys if k in meta},
+        "quotes": meta.get("quotes"),
+        "person": {k: meta[k] for k in person_keys if k in meta},
     }
-    for key in ("query", "candidates", "budget", "omitted", "purpose"):
+    for key in ("fresh_until", "query", "candidates", "max_chars", "omitted", "purpose"):
         if key in meta:
             out[key] = meta[key]
-    if not meta.get("known"):
+    if meta.get("identity") not in KNOWN:
         return out
     out["who"] = [read_who(i) for i in sections.get("Who", [])]
     out["history"] = [read_entry(i) for i in sections.get("History", [])]
-    out["owed"] = [c for c in (read_owed(i) for i in sections.get("Owed", [])) if c]
+    out["open"] = []
+    for entry in (read_open(i) for i in sections.get("Open", [])):
+        if entry:
+            del entry["marks"], entry["unknown"]
+            out["open"].append(entry)
     out["mutual"] = []
     for entry in (read_mutual(i) for i in sections.get("Mutual", [])):
         if not entry:
             continue
         fields = entry.pop("fields")
+        del entry["word"], entry["unknown"]
         entry["why"] = fields.get("why")
         entry["instead_of"] = [p.strip().rstrip(".") for p in fields.get("instead of", "").split(";") if p.strip()]
         for side in ("mine", "theirs"):
             entry[side] = _evidence(fields[side]) if side in fields else None
-        entry["produced"] = [p.strip() for p in fields.get("produced", "").split(",") if p.strip()]
+        entry["done"] = dict(zip(("text", "sources"), _split_sources(fields["done"]))) if "done" in fields else None
         entry["supersedes"] = fields.get("supersedes")
         entry["superseded_by"] = fields.get("superseded by")
         entry["match"] = fields.get("match") or match_code(entry["statement"], entry["date"])
@@ -434,7 +482,7 @@ def _meta_line(key, value):
 
 
 def render(record):
-    """Write a parsed record (the dict `parse` returns) as WHOM.md text: the four sections, in order."""
+    """Write a parsed document (the dict `parse` returns) as WHOM.md text: the four sections, in order."""
     return _render(record)
 
 
@@ -460,22 +508,23 @@ def _render(record):
 
 
 def serve(text):
-    """What may be handed to a program: the four sections and the defined keys.
+    """The record made from a file: what may be handed to a program.
 
-    The holder's private sections, their own front-matter keys, and any loose
-    text outside list items are left behind.
+    It holds the four sections and the defined keys. The owner's private
+    sections, their own front-matter keys, and any loose text outside list
+    items are left behind.
     """
     record = parse(text)
     record["meta"] = {k: v for k, v in record["meta"].items() if k in DEFINED_KEYS}
-    if record["meta"].get("known"):
+    if record["meta"].get("identity") in KNOWN:
         record["notes"] = []
     return _render(record)
 
 
-# ---------------------------------------------------------------- budget
+# ---------------------------------------------------------------- size limit
 
-def trim(text, budget):
-    """Cut a record to at most `budget` characters, least important first.
+def trim(text, max_chars):
+    """Cut a record to at most `max_chars` characters, least important first.
 
     The order is fixed by the spec so two producers trim the same way. Whatever
     is dropped whole is named in `omitted`, so a reader can tell "left out"
@@ -484,52 +533,23 @@ def trim(text, budget):
     """
     record = parse(serve(text))
     meta, sections = record["meta"], record["sections"]
-    meta["budget"] = budget
+    meta["max_chars"] = max_chars
     omitted = list(meta.get("omitted") or [])
+    had_quotes = '"' in _body(_render(record))
+    as_of = str(meta.get("as_of") or "")
 
     def fits():
         if omitted:
             meta["omitted"] = omitted
-        return len(_render(record)) <= budget
+        if had_quotes and '"' not in _body(_render(record)):
+            meta["quotes"] = "no"  # trimming removed the last quoted text
+        return len(_render(record)) <= max_chars
 
     def drop_section(name):
-        if sections.pop(name, None):
+        if name in sections:
+            del sections[name]
             if name.lower() not in omitted:
                 omitted.append(name.lower())
-
-    def mutual():
-        return [(item, read_mutual(item)) for item in sections.get("Mutual", [])]
-
-    def strip_sub(prefixes):
-        for item, entry in mutual():
-            if entry:
-                item["sub"] = [s for s in item["sub"] if not s.lower().startswith(prefixes)]
-
-    def unquote():
-        # Keep the pointer to the evidence, drop the words.
-        for item, _ in mutual():
-            kept = []
-            for sub in item["sub"]:
-                key = sub.split(":", 1)[0].strip().lower()
-                if key in ("mine", "theirs"):
-                    _, sources = _split_sources(sub.split(":", 1)[1])
-                    sub = "%s: %s" % (key, " ".join("[%s %s]" % (s["label"], s["date"]) for s in sources))
-                kept.append(sub)
-            item["sub"] = kept
-        if '"' not in _body(_render(record)):
-            meta["tier"] = "derived"
-
-    def shrink_header():
-        # The floor: who the record is about and that everything else was left out.
-        for key in [k for k in meta if k not in HEADER_FLOOR]:
-            del meta[key]
-
-    as_of = str(meta.get("as_of") or "")
-
-    def upcoming(item):
-        # A dated History entry later than the record's own date: something scheduled.
-        entry = read_entry(item)
-        return bool(entry["date"]) and entry["date"] > as_of
 
     def keep(name, predicate, reader):
         if name in sections:
@@ -537,28 +557,65 @@ def trim(text, budget):
             if not sections[name]:
                 drop_section(name)
 
+    def scheduled(entry):
+        # A dated History entry later than the record's own date: on the calendar, not in the log.
+        return bool(entry["date"]) and entry["date"] > as_of
+
+    def drop_log():
+        # One log entry at a time, oldest first, until the record fits or the log is gone.
+        while not fits():
+            log = [(entry["date"], entry["time"] or "", -n) for n, entry in
+                   enumerate(read_entry(i) for i in sections.get("History", [])) if entry["date"] and not scheduled(entry)]
+            if not log:
+                return
+            del sections["History"][-min(log)[2]]
+            if not sections["History"]:
+                drop_section("History")
+
+    def strip_sub(keys):
+        for item in sections.get("Mutual", []):
+            item["sub"] = [s for s in item["sub"] if s.split(":", 1)[0].strip().lower() not in keys]
+
+    def unquote():
+        # Keep the pointer to the evidence, drop the words.
+        for item in sections.get("Mutual", []):
+            subs = []
+            for sub in item["sub"]:
+                key = sub.split(":", 1)[0].strip().lower()
+                if ":" in sub and key in ("mine", "theirs"):
+                    _, sources = _split_sources(sub.split(":", 1)[1])
+                    sub = "%s: %s" % (key, " ".join("[%s %s]" % (s["label"], s["date"]) for s in sources))
+                subs.append(sub)
+            item["sub"] = subs
+
+    def shrink_header():
+        # The floor: who the record is about and that everything else was left out.
+        for key in [k for k in meta if k not in HEADER_FLOOR]:
+            del meta[key]
+
     steps = [
-        lambda: keep("History", upcoming, lambda item: item),
-        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_owed),
-        lambda: keep("Mutual", lambda d: d is None or d["status"] != "superseded", read_mutual),
+        drop_log,
+        lambda: keep("History", lambda e: e["label"] == "Next" or scheduled(e), read_entry),
+        lambda: keep("Open", lambda o: o is None or o["state"] == "open", read_open),
+        lambda: keep("Mutual", lambda m: m is None or m["status"] != "superseded", read_mutual),
+        lambda: keep("Mutual", lambda m: m is None or m["status"] != "done", read_mutual),
         lambda: strip_sub(("instead of",)),
         lambda: strip_sub(("why", "match")),
         lambda: sections.__setitem__("Who", sections["Who"][:1]) if "Who" in sections else None,
         unquote,
-        lambda: keep("Mutual", lambda d: d is None or d["status"] == "attested", read_mutual),
-        lambda: keep("Owed", lambda c: c is None or c["confirmed"], read_owed),
+        lambda: keep("Mutual", lambda m: m is None or m["status"] != "proposed", read_mutual),
+        lambda: keep("Open", lambda o: o is None or o["confirmed"], read_open),
         lambda: drop_section("Who"),
         lambda: drop_section("History"),
         lambda: drop_section("Mutual"),
-        lambda: drop_section("Owed"),
+        lambda: drop_section("Open"),
         shrink_header,
     ]
-    if fits():
-        return _render(record)
-    for step in steps:
-        step()
-        if fits():
-            break
+    if not fits():
+        for step in steps:
+            step()
+            if fits():
+                break
     return _render(record)
 
 
@@ -594,20 +651,32 @@ def _content(lines):
     return lines
 
 
-def merge(kept, fresh):
-    """Refresh a kept file with newly produced facts, in place.
+def _read(first, reader):
+    """Read the first line of a list item as it stands in a file. None if the line is not a list item."""
+    return reader({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
 
-    The holder's content is never touched: the Who section, confirmed Owed
-    entries, every Mutual entry, private sections, their own front-matter keys,
-    and any loose text. The program's content is replaced: the defined
-    front-matter keys, History, and unconfirmed Owed entries. Every line
-    that is not replaced comes back exactly as it was written.
+
+def merge(file, fresh):
+    """Refresh a file with a newly produced record.
+
+    The owner's content comes back exactly as written: Who lines, Open lines
+    without `unconfirmed`, every Mutual entry, labelled History lines without
+    `(unconfirmed)`, private sections, their own front-matter keys, and loose
+    text. The log (dated History entries up to the fresh record's date) is
+    only ever added to. The program's content is replaced: the defined
+    front-matter keys, summary lines and scheduled entries in History, and
+    every line marked `unconfirmed` in History and Open.
+
+    One of the owner's lines is rewritten, and only as its mark asks: an Open
+    line marked `done` or `dropped` is filed under History.
     """
-    new = parse(fresh)
-    if not new["meta"].get("known"):
-        return kept  # the producer no longer recognises the person; the holder's file stands
-    parse(kept)  # raises if the kept file is not a record at all
-    front, body = _split(kept)
+    new, old = parse(fresh), parse(file)  # parse(file) raises if the file is not a WHOM.md document at all
+    if new["meta"].get("identity") not in KNOWN:
+        return file  # the producer no longer recognises the person; the owner's file stands
+    today, before = str(new["meta"].get("as_of") or ""), str(old["meta"].get("as_of") or "")
+    if not re.fullmatch(DATE, today) or (re.fullmatch(DATE, before) and today < before):
+        return file  # the fresh record's date is what tells the log from what is scheduled
+    front, body = _split(file)
     fresh_sections = {name: _content(lines) for name, lines in _segments(_split(fresh)[1]) if name in SECTIONS}
     segments = _segments(body)
     by_name = {name: lines for name, lines in segments if name in SECTIONS}
@@ -615,51 +684,93 @@ def merge(kept, fresh):
     def has_items(name):
         return any(line.startswith("- ") for line in by_name.get(name, []))
 
-    # --- Mutual: the holder's entries stay; a program may only add proposals.
-    held = [read_mutual({"line": first[2:].strip(), "sub": []}) for first, _ in _items(by_name.get("Mutual", []))
-            if first.startswith("- ")]
-    codes = {match_code(d["statement"], d["date"]) for d in held if d}
-    d_number = max([int(d["id"][1:]) for d in held if d], default=0)
+    # --- Mutual: the owner's entries stay; a program may only add proposed ones.
+    held = [entry for entry in (_read(first, read_mutual) for first, _ in _items(by_name.get("Mutual", []))) if entry]
+    codes = {match_code(m["statement"], m["date"]) for m in held}
+    m_number = max([int(m["id"][1:]) for m in held], default=0)
     renamed, proposals = {}, []
     for first, rest in _items(fresh_sections.get("Mutual", [])):
-        entry = read_mutual({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
+        entry = _read(first, read_mutual)
         if entry is None or entry["status"] != "proposed" or match_code(entry["statement"], entry["date"]) in codes:
             continue
-        d_number += 1
-        renamed[entry["id"]] = "M%d" % d_number
+        m_number += 1
+        renamed[entry["id"]] = "M%d" % m_number
         proposals += [re.sub(r"^- M\d+", "- " + renamed[entry["id"]], first)] + rest
 
-    # --- Owed: the holder's entries stay; what the program found before is replaced by what it finds now.
-    confirmed_lines, settled, used = [], set(), []
-    for first, rest in _items(by_name.get("Owed", [])):
-        entry = read_owed({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
-        if entry is not None and not entry["confirmed"]:
+    # --- Open, the file's lines: the owner's stay, and a line marked done or dropped is filed under History.
+    settled, owners_open, used, filed = set(), [], [], []
+    for first, rest in _items(by_name.get("Open", [])):
+        entry = _read(first, read_open)
+        if entry is not None and entry["state"] != "open":
+            # The owner marked this line. Moving it is all the mark asks for.
+            tags = TAGS_AT_END.search(first)
+            filed += ["- %s: %s%s" % (FILED[entry["by"], entry["state"]], entry["text"],
+                                       " " + tags.group(1).strip() if tags else "")] + rest
+            settled.add(_same(entry["text"]))
             continue
-        confirmed_lines += [first] + rest
+        if entry is not None and not entry["confirmed"]:
+            continue  # the program's: replaced by what it finds now
+        owners_open += [first] + rest
         if entry is not None:
-            settled.add(" ".join(entry["text"].lower().split()))
+            settled.add(_same(entry["text"]))
             used.append(int(entry["id"][1:]))
-    c_number = max(used, default=0)
-    found = []
-    for first, rest in _items(fresh_sections.get("Owed", [])):
-        entry = read_owed({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
-        if entry is None or entry["confirmed"]:
-            continue  # a program does not confirm on the holder's behalf
-        if " ".join(entry["text"].lower().split()) in settled:
-            continue  # the holder already has this one, in whatever state they left it
-        c_number += 1
-        line = re.sub(r"^- O\d+", "- O%d" % c_number, first)
-        if entry["from"]:
-            # Point at the Mutual entry's new id, or drop the pointer if that entry was not kept.
-            target = renamed.get(entry["from"])
-            line = line.replace("from %s" % entry["from"], "from %s" % target) if target else re.sub(r",? ?from M\d+", "", line)
-        found.append(line)
 
+    # --- History, the file's lines: the log and the owner's labelled lines stay.
+    loose, labelled, dated, logged = [], [], [], set()
+    for first, rest in _items(by_name.get("History", [])):
+        entry = _read(first, read_entry)
+        if entry is None:
+            loose += [first] if first.strip() else []  # text the owner typed between the list items
+        elif entry["date"]:
+            if entry["date"] <= today:  # the log: a refresh never removes an entry
+                dated.append((entry, [first] + rest))
+                logged.add((entry["date"], entry["time"], _same(entry["text"])))
+        elif entry["label"] and entry["confirmed"]:
+            labelled += [first] + rest  # the owner's: exactly as written
+            if entry["label"] in FILED.values():
+                settled.add(_same(entry["text"]))  # a kept or dropped promise is not found again
+
+    # --- History, the fresh lines: summary lines, suggestions, what is scheduled, and new log entries.
+    summary, suggested = [], []
+    for first, rest in _items(fresh_sections.get("History", [])):
+        entry = _read(first, read_entry)
+        if entry is None:
+            continue
+        key = (entry["date"], entry["time"], _same(entry["text"]))
+        if entry["date"]:
+            if key not in logged:
+                dated.append((entry, [first] + rest))
+                logged.add(key)
+        elif not entry["label"]:
+            summary += [first] + rest
+        elif not entry["confirmed"]:
+            suggested += [first] + rest  # a labelled line without the mark would pass for the owner's
+    dated.sort(key=lambda pair: (pair[0]["date"], pair[0]["time"] or ""), reverse=True)  # newest first
+    history = loose + summary + suggested + labelled + filed + [line for _, lines in dated for line in lines]
+
+    # --- Open, the fresh lines: only what is new, and only marked unconfirmed.
+    o_number, found = max(used, default=0), []
+    for first, rest in _items(fresh_sections.get("Open", [])):
+        entry = _read(first, read_open)
+        if entry is None or entry["confirmed"] or entry["state"] != "open":
+            continue  # a program does not confirm a promise, or settle one, on the owner's behalf
+        if _same(entry["text"]) in settled:
+            continue  # the owner already has this promise: open, kept or dropped
+        settled.add(_same(entry["text"]))
+        o_number += 1
+        entry["id"] = "O%d" % o_number
+        entry["from"] = renamed.get(entry["from"])  # the Mutual entry's new id; no pointer if it was not added
+        found.append("- " + _open_line(entry))
+
+    who = by_name.get("Who", [])
+    if not has_items("Who"):
+        # A program fills Who only when the owner has no lines there.
+        who = (fresh_sections.get("Who") or []) + [line for line in who if line.strip()]
     replacement = {
-        "Who": by_name["Who"] if has_items("Who") else fresh_sections.get("Who"),
-        "History": fresh_sections.get("History"),
-        "Owed": (_content(confirmed_lines) + found) or None,
-        "Mutual": (_content(by_name.get("Mutual", [])) + proposals) or None,
+        "Who": who,
+        "History": history,
+        "Open": _content(owners_open) + found,
+        "Mutual": _content(by_name.get("Mutual", [])) + proposals,
     }
 
     out, placed = [], set()
@@ -674,7 +785,7 @@ def merge(kept, fresh):
         elif replacement.get(name):
             out.append((name, _content(replacement[name]) + [""]))
             placed.add(name)
-        # else: a program-owned section with nothing in it now is removed
+        # else: a section with nothing in it now is removed
     for name in SECTIONS:
         if name in placed or not replacement.get(name):
             continue
@@ -694,12 +805,12 @@ def merge(kept, fresh):
             body_out.append("## %s" % name)
         body_out += lines
 
-    # --- front matter: the program's keys are rewritten in place; the holder's lines are left as typed.
+    # --- front matter: the program's keys are rewritten in place; the owner's lines are left as typed.
     fresh_meta = {k: v for k, v in new["meta"].items() if k in PROGRAM_KEYS}
     front_out, seen = [], set()
     for line in front:
         key = line.split(":", 1)[0].strip() if ":" in line else None
-        if key in ("budget", "omitted", "query", "candidates"):
+        if key in ("max_chars", "omitted", "query", "candidates"):
             continue
         if key in PROGRAM_KEYS:
             if key in fresh_meta:
@@ -711,7 +822,7 @@ def merge(kept, fresh):
 
     result = "\n".join(["---"] + front_out + ["---"] + body_out)
     if '"' in _body(serve(result)):
-        result = re.sub(r"(?m)^tier: .*$", "tier: quoted", result, count=1)
+        result = re.sub(r"(?m)^quotes: .*$", "quotes: yes", result, count=1)
     return result if result.endswith("\n") else result + "\n"
 
 
@@ -734,11 +845,11 @@ def main(argv):
         print(match_code(args[0], args[1]))
         return 0
     if command == "lint":
-        kept = "--kept" in args
-        paths = [a for a in args if a != "--kept"]
+        whole_file = "--file" in args
+        paths = [a for a in args if a != "--file"]
         failed = False
         for path in paths:
-            problems = lint(_slurp(path), kept=kept)
+            problems = lint(_slurp(path), file=whole_file)
             print("%s: %s" % (path, "ok" if not problems else "%d problem(s)" % len(problems)))
             for problem in problems:
                 print("  - " + problem)
@@ -752,13 +863,13 @@ def main(argv):
         return 0
     if command == "merge":
         if len(args) != 2:
-            print("usage: whom.py merge KEPT FRESH", file=sys.stderr)
+            print("usage: whom.py merge FILE FRESH", file=sys.stderr)
             return 2
         sys.stdout.write(merge(_slurp(args[0]), _slurp(args[1])))
         return 0
     if command == "trim":
-        if len(args) != 3 or args[1] != "--budget" or not args[2].isdigit():
-            print("usage: whom.py trim FILE --budget N", file=sys.stderr)
+        if len(args) != 3 or args[1] != "--max-chars" or not args[2].isdigit():
+            print("usage: whom.py trim FILE --max-chars N", file=sys.stderr)
             return 2
         sys.stdout.write(trim(_slurp(args[0]), int(args[2])))
         return 0

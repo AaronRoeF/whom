@@ -1,10 +1,9 @@
 ---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-11-28
-known: true
 identity: confirmed
-tier: derived
+quotes: no
 name: Sam Rivera
 emails: [sam.rivera@mail.example]
 phones: ["+1 555 0142"]
@@ -26,18 +25,22 @@ handles: ["@samrivera"]
 - Last contact 2026-11-23, by text. [texts 2026-11-23]
 - We talk most weeks; I start slightly fewer than half the conversations. [texts 2026-11-28]
 - Longest gap was six weeks in spring 2026, while Sam was moving. [texts 2026-05-12]
+- Kept: Be a reference for Sam's flat application. [texts 2026-04-02]
 - 2026-12-14: Sam's birthday. [contacts 2026-11-28]
 
-## Owed
-- O1 I owe: Return the tent and both sleeping mats. (open) [texts 2026-09-14]
-- O2 They owe: Send the photos from the lake trip. (open) [texts 2026-09-15]
-- O3 I owe: Be a reference for Sam's flat application. (done) [texts 2026-04-02]
+## Open
+- O1 I will: Return the tent and both sleeping mats. [texts 2026-09-14]
+- O2 They will: Send the photos from the lake trip. [texts 2026-09-15]
 
 ## Mutual
-- M1 attested 2026-11-23: We walk the coast path together over the first weekend of May 2027.
+- M1 done 2026-08-02: We split the cost of the lake cabin evenly.
+  - mine: [texts 2026-08-02]
+  - theirs: [texts 2026-08-02]
+  - done: Sam paid his half. [texts 2026-09-20]
+- M2 2026-11-23: We walk the coast path together over the first weekend of May 2027.
   - why: It is the only weekend before summer when neither of us is travelling.
   - instead of: a week in the mountains in June; putting it off another year.
   - mine: [texts 2026-11-23]
   - theirs: [texts 2026-11-23]
-- M2 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
+- M3 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
   - mine: [texts 2026-11-23]

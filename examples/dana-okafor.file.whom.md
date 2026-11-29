@@ -1,10 +1,10 @@
 ---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-11-28
-known: true
+fresh_until: 2026-12-05
 identity: confirmed
-tier: quoted
+quotes: yes
 name: Dana Okafor
 emails: [dana@acme-robotics.example, dana.okafor@mail.example]
 org: Acme Robotics
@@ -25,25 +25,28 @@ Sponsor contact. Keep her copied on anything about the keynote.
 
 ## History
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
+- Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
+- Kept: Send Dana the 2026 attendance figures. [mail 2026-10-21]
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
+- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. [meeting-notes 2026-11-20]
+- 2026-11-17: Email. Dana agreed to the gold sponsorship. [mail 2026-11-17]
 
-## Owed
-- O1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from M1) [meeting-notes 2026-11-16]
-- O2 They owe: Return the signed order form. (open, unconfirmed) [mail 2026-11-17]
+## Open
+- O1 I will: Send the sponsor deck and the gold-tier terms. (due 2026-11-30, from M1) [meeting-notes 2026-11-16]
+- O2 They will: Return the signed order form. (unconfirmed) [mail 2026-11-17]
 
 ## Mutual
-- M1 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
+- M1 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
   - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - theirs: "Agreed. Gold it is." [mail 2026-11-17]
-  - produced: O1
 
 ## Private
 - Under pressure to show results from the sponsorship by Q2. [call 2026-11-20]
-- Her budget owner leaves in January. Do not raise it unless she does. [call 2026-11-20]
+- Her manager leaves in January. Do not raise it unless she does. [call 2026-11-20]
 
-## Call log
-2026-11-20: Dana raised the programme committee. I said I'd think about it.
+## Prep
+Ask about Acme's January board meeting before the contract call.
 
 ## Ideas
 - Ask her to speak on the opening panel.
-- Introduce her to the venue lead before the walkthrough.
+- Invite her to the speakers' dinner.

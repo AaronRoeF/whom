@@ -28,7 +28,7 @@ jobs:
         run: |
           for f in examples/*.whom.md; do
             case "$f" in
-              *.kept.whom.md) python3 whom.py lint --kept "$f" ;;
+              *.file.whom.md) python3 whom.py lint --file "$f" ;;
               *) python3 whom.py lint "$f" ;;
             esac
           done

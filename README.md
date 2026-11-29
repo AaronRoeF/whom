@@ -9,8 +9,8 @@ The name is the four sections:
 |---|---|
 | **W**ho | Who this person is to you: role, how you met, background, family, interests |
 | **H**istory | When and how you have been in touch, and what is on the calendar |
-| **O**wed | One-way commitments: what one of you said they will do |
-| **M**utual | Two-way: what both of you attested, and why |
+| **O**pen | What one of you said you will do, and has not done yet |
+| **M**utual | What you have agreed together, and why |
 
 **Why it exists.** Any tool that acts for you toward another person needs
 the same context, and today each one rebuilds it from raw messages on every
@@ -20,10 +20,10 @@ and correct by hand, with a source and a date on every line. It is for
 looking after the people in your life and keeping your word to them, not
 for keeping tabs on anyone.
 
-A WHOM.md file is a distilled record from many sources. A program builds it
-from the places where the relationship happens (email, Slack and other chat,
-text messages, calendar, reminders, meeting notes, a CRM) and refreshes it
-on a schedule you set.
+A WHOM.md file is distilled from many sources. A program builds it from the
+places where the relationship happens (email, Slack and other chat, text
+messages, calendar, reminders, meeting notes, a CRM) and refreshes it on a
+schedule you set.
 
 It does not replace your contacts, vCard or JSContact. Those store who
 someone is and how to reach them. A WHOM.md file records what has happened
@@ -48,7 +48,7 @@ carry the card's `uid`.
 ```
 
 [exo-mesh](https://github.com/AaronRoeF/exo-mesh) is one producer: a local
-tool that resolves mail, calendar, iMessage and contacts into one record per
+tool that resolves mail, calendar, iMessage and contacts into one entry per
 person. Its WHOM.md output is in progress. Any program can write or read the
 format.
 
@@ -57,7 +57,7 @@ format.
 
 ## Why use it
 
-- **One record from many sources.** Email, chat, texts, calendar and notes
+- **One file from many sources.** Email, chat, texts, calendar and notes
   are distilled into one file per person. An agent reads a few hundred
   characters instead of re-reading threads, so each request costs fewer
   tokens, answers sooner, and gets the same answer as the last one.
@@ -65,10 +65,11 @@ format.
   `[mail 2026-11-17]`. A model's summary can be wrong, and this is how you
   or a program find out before acting on it. An old fact can be weighed as
   old.
-- **It helps you keep your word.** Owed lists what you said you would do
-  for this person and what they said they would do for you, so a promise
-  does not get lost in a thread. Mutual lists what the two of you settled,
-  in both people's words, so neither has to rely on memory.
+- **It helps you keep your word.** Open lists what you said you will do for
+  this person, and what they said they will do for you, until it is done.
+  A promise does not get lost in a thread. Mutual lists what you have
+  agreed together, with each person's own words as the evidence, so neither
+  of you has to rely on memory.
 - **Extensible.** A Who line takes any label: `Education:`, `Family:`,
   `Interests:`, `Topics:`. Add your own. Nothing else in the format changes.
 - **Private stays private.** Notes you would not want to share go under
@@ -76,21 +77,22 @@ format.
   full of sensitive facts about people is a liability, and what is truly
   private is better kept somewhere else or not written down.
 - **Editable by hand.** It is Markdown. A refresh rewrites the lines a
-  program owns and leaves yours byte for byte.
-- **Small.** A record is cut to a size the caller sets, so it fits in any
-  prompt and leaves the context window for the task. The example below is
-  under 1,000 characters.
+  program owns and leaves yours byte for byte. The one exception is an Open
+  line you marked `done` or `dropped`, which it files in History for you.
+- **Small.** A record is what a program is handed. It is cut to a size the
+  caller sets, so it fits in any prompt and leaves the context window for
+  the task. The example below is about 1,200 characters.
 
 ## What it looks like
 
 ```markdown
 ---
 whom: 0.1
-holder: Riley Chen
+owner: Riley Chen
 as_of: 2026-11-28
-known: true
+fresh_until: 2026-12-05
 identity: confirmed
-tier: derived
+quotes: no
 name: Dana Okafor
 emails: [dana@acme-robotics.example]
 org: Acme Robotics
@@ -104,26 +106,49 @@ org: Acme Robotics
 - Interests: Trail running. Restores old motorbikes. [notes 2025-06-08]
 
 ## History
+- Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
+- Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
+- Kept: Introduce Dana to our venue lead. [mail 2026-10-02]
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
+- 2026-11-20: Call. Dana raised the programme committee. [meeting-notes 2026-11-20]
 
-## Owed
-- O1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from M2) [meeting-notes 2026-11-16]
-- O2 They owe: Return the signed order form. (open, from M2) [mail 2026-11-17]
+## Open
+- O1 I will: Send the sponsor deck and the gold-tier terms. (due 2026-11-30, from M2) [meeting-notes 2026-11-16]
+- O2 They will: Return the signed order form. (from M2) [mail 2026-11-17]
 
 ## Mutual
-- M2 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
+- M2 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
   - mine: [mail 2026-11-16]
   - theirs: [mail 2026-11-17]
-  - produced: O1, O2
 ```
 
-`holder` is the person whose file this is: the "I" in `I owe`. `name` is the
-person the file is about. A History line that starts with a date later than
-`as_of` is something scheduled.
+`owner` is the person whose file this is: the "I" in `I will`. `name` is the
+person the file is about. `fresh_until` is the date after which the file
+should be refreshed before anyone relies on it. You decide how often a tool
+refreshes the file, and the tool writes the date.
+
+In History, a line that starts with a date later than `as_of` is something
+scheduled. A `Next:` line is the best next action. `(unconfirmed)` means a
+program wrote the line and you have not confirmed it. It can appear on any
+Who, History or Open line.
 
 More in [`examples/`](examples): the full version of this record, the other
 person's file with the same Mutual entry, a friend, a new contact, and a
-kept file with a Private section.
+file with a Private section.
+
+## The interaction log (optional)
+
+History can carry a log: one dated line per interaction, newest first.
+
+```
+- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. [meeting-notes 2026-11-20]
+- 2026-11-17: Email. Dana agreed to the gold sponsorship. [mail 2026-11-17]
+```
+
+Each line is a date, an optional time, a colon, what happened, and the
+source. A refresh adds to the log and never removes from it, whoever wrote
+the line. When a record is cut to a size, the oldest log lines go first. If
+you do not want a log, leave it out.
 
 ## Files link into a graph
 
@@ -132,7 +157,7 @@ the `Met:` line above does. Follow the links across a folder of files and
 you have the graph of who knows whom and how:
 
 ```
- riley (holder)
+ riley (owner)
     |-- dana-okafor.whom.md   Role: sponsor contact
     |       `-- Met: introduced by --> sam-rivera.whom.md
     `-- sam-rivera.whom.md    Relationship: close friend
@@ -166,15 +191,27 @@ These are common:
 
 A reader that does not know a label treats the line as a plain claim.
 
-## Owed and Mutual
+A History line may begin with a label too. These are common:
 
-Owed is there so that you keep your word, and know when someone has given
-you theirs.
+| Label | Holds |
+|---|---|
+| `Next` | The best next action |
+| `Kept` | A promise you kept |
+| `They kept` | A promise they kept |
+| `Dropped` | A promise of yours that you decided not to keep |
+| `They dropped` | A promise of theirs that you no longer track |
 
-**Owed is one-way.** An Owed entry is a specific thing one person said,
+## Open and Mutual
+
+Open is there so that you keep your word, and know when someone has given
+you theirs. It is for looking after people. It is not for keeping tabs on
+them.
+
+**Open is what is open between you:** what one of you said you will do and
+has not done yet. An Open line is a specific thing one person said,
 explicitly and unequivocally, that they will do.
 
-| Said | Owed? | Why |
+| Said | Open? | Why |
 |---|---|---|
 | "I'll send the deck by Friday." | Yes | First person, specific, no hedge |
 | "We will refund the March invoice." | Yes | Speaking for their own side, specific |
@@ -185,29 +222,43 @@ explicitly and unequivocally, that they will do.
 | "We should get coffee sometime." | No | No specific action |
 | No reply to your question | No | Silence is not a promise to answer |
 
-**Mutual is two-way: mutually attested.** A Mutual entry is a specific
-statement both people made, explicitly and unequivocally. Each person's own
+Mark an Open line `done` when the promise is kept, or `dropped` if you
+decide not to. The next refresh files it in History as `Kept:` or
+`Dropped:`, or as `They kept:` or `They dropped:` when the promise was
+theirs. This is the one case where a refresh rewrites a line of yours, and
+it does only what the mark asks. A promise filed this way is not found
+again.
+
+**Mutual is what you have agreed together.** A Mutual entry is a specific
+statement both of you made, explicitly and unequivocally. Each person's own
 words are the evidence.
 
 | Said | Mutual? | Why |
 |---|---|---|
 | A: "Confirming gold at 40k for 2027." B: "Agreed. Gold it is." | Yes | Both said it, about the same thing |
 | A: "Let's lock June 3 for the launch." B: "Yes. June 3 is locked on our side." | Yes | Both said it |
-| A: "Confirming gold at 40k." B has not replied | No | One side. Recorded as `proposed` |
-| A: "Gold at 40k?" B: "Sounds good in principle, let me check with finance." | No | B did not attest |
+| A: "Confirming gold at 40k." B has not replied | No | Only one of you has said it. Recorded as `proposed` |
+| A: "Gold at 40k?" B: "Sounds good in principle, let me check with finance." | No | B did not agree |
 | B: "Agreed, subject to contract." | No | Conditional |
 | B reacts with a thumbs-up to a message that made three proposals | No | Unclear which one |
 | Both: "Let's discuss gold next week." | No | Both said only that they will talk |
 | Your meeting notes say "we agreed on gold" | No | One person's account. `proposed` until their words are on record |
 
-A program may record an Owed entry it finds only if the text meets the
+A Mutual entry can be marked `done` when what you agreed has happened.
+
+Each Mutual entry has a match code. It is a short hash of the agreed
+statement and its date, which two people can compare to check they recorded
+the same thing.
+
+A program may add an Open line it finds only if the text meets the
 definition, and must mark it `unconfirmed` until you confirm it. A program
-may propose a Mutual entry. It may never mark one `attested`.
+may add a Mutual entry only as `proposed`. It may never add an agreed one.
 
 ## One file per person
 
 The file you keep about a person is the WHOM.md file. There is no second
-file.
+file. What a program is handed is a record: the four sections from that
+file, and nothing private.
 
 - **The four sections** are what programs read.
 - **`## Private` is for notes you would not want to share:** your own read
@@ -216,42 +267,45 @@ file.
   it. Take care not to build a honeypot: the more sensitive facts about
   people a file holds, the more harm if it leaks. What is truly private is
   better kept elsewhere, or not written down.
-- **Anything else is yours too.** Other sections (a call log, ideas) and
+- **Anything else is yours too.** Other sections (meeting prep, ideas) and
   your own front-matter keys stay in the file and are never handed to a
   program. `whom.py serve` shows exactly what a program would get.
 - **A refresh changes only what a program owns:** the defined header keys,
-  History, and Owed entries still marked `unconfirmed`. Who, confirmed Owed
-  entries, Mutual entries and your private content come back exactly as you
-  wrote them.
+  the summary lines in History (first contact, last contact, how often),
+  the scheduled entries, and any History or Open line still marked
+  `unconfirmed`. Who, your Open lines, Mutual entries, your labelled History
+  lines and your private content come back exactly as you wrote them. The
+  log is only added to. The one line of yours a refresh rewrites is an Open
+  line you marked `done` or `dropped`, which it files in History.
 
 ## Design choices
 
 | Choice | You get | It costs |
 |---|---|---|
-| A kept file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale. Every line is dated, you decide how often it is refreshed, and a tool such as exo-mesh rebuilds its lines on that schedule |
-| Markdown, not JSON | People can read and edit it. Models read and write it natively, and it is about 40% fewer characters than the same record as JSON | No schema validator, so there is a strict line format and a linter |
-| One file per person, not per thread | Context follows the person across channels | An entry among three people is recorded per person |
+| A file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale. Every line is dated, and you decide how often the file is refreshed. A tool such as exo-mesh rebuilds its lines on that schedule and writes `fresh_until`, the date after which the file should be refreshed before anyone relies on it |
+| Markdown, not JSON | People can read and edit it. Models read and write it natively, and it is about 45% fewer characters than the same record as JSON | No schema validator, so there is a strict line format and a linter |
+| One file per person, not per thread | Context follows the person across channels | Something three people agreed is recorded per person |
 | A source and date on every line | Any claim can be checked | Longer lines |
-| Both people's words for a Mutual entry | Nothing is `attested` on the strength of your own email | Some entries stay `proposed` until their words are on record |
-| Mutual entries replaced, not edited | The history of what was attested. What followed from an entry is tracked in Owed: the entry lists the Owed entries it produced, and each is open, done or dropped | Records grow |
+| Both people's words for a Mutual entry | Nothing counts as agreed on the strength of your own email | Some entries stay `proposed` until their words are on record |
+| Mutual entries replaced, not edited | The history of what you agreed. What follows from an entry is an Open line that points at it with `from M2`. A kept promise moves to History as a `Kept:` line, and the entry is marked `done` when what you agreed has happened | Files grow |
 | Labels in Who, not a schema | Any facet of a person fits without a format change. vCard (`X-` properties) and JSContact (vendor-prefixed properties) extend the same way | Readers must tolerate labels they do not know |
-| A named Private section | Sensitive notes live in the same file and cannot be served | You have to put them there |
-| A tool that cannot tell who you mean says so | Ask about someone with no record and you get `known: false`. Ask for "Dana" when there are two and you get both names back. It never picks one for you | A reader has to handle those two answers |
-| The caller sets the size | A tool says how many characters it can take. The least useful lines are dropped first (old history, finished items) and what you still owe each other is kept until last. The order is fixed, so two tools cut the same way | The order is a judgement |
-| Two tiers | A record with none of the other person's text | A drier record |
-| `unconfirmed` | What you confirmed is kept apart from what a program found | Nothing |
-| Facts, not advice | No suggested next steps in the record. A reader derives them | The record does not tell you what to do |
+| A named Private section | Sensitive notes live in the same file and are never handed to a program | You have to put them there |
+| A tool that cannot tell who you mean says so | Ask about someone it has nothing on and you get `identity: unknown`. Ask for "Dana" when there are two and you get `identity: ambiguous` and both names back. It never picks one for you | A reader has to handle those two answers |
+| The caller sets the size | A tool says how many characters it can take (`max_chars`). The least useful lines are dropped first (old log entries, finished items) and what is still open between you is kept until last. The order is fixed, so two tools cut the same way | The order is a judgement |
+| `quotes: no` | A record with none of the other person's words | A drier record |
+| `unconfirmed` on any line | A line a program wrote and you have not confirmed is marked, in Who, History or Open. What you confirmed is kept apart from what a program found | A longer line |
+| `Next:` lines | A program can suggest the best next action. It writes the suggestion as a `Next:` line in History and marks it `unconfirmed`, so it is not read as something you said | A suggestion can be wrong. The next refresh replaces it unless you remove the mark |
 
-**Why a kept file, not a live lookup.** A live lookup queries every system
-and has a model summarise the results, on every request. It is slow, it
-costs money each time, the summary varies, and a wrong summary cannot be
-corrected. What one person said they will do, and what two people attested,
+**Why a file, not a live lookup.** A live lookup queries every system and
+has a model summarise the results, on every request. It is slow, it costs
+money each time, the summary varies, and a wrong summary cannot be
+corrected. What one person said they will do, and what two people agreed,
 happens once, on a date, with evidence. Record it once. Live sources still
 feed the file: a program refreshes the parts it owns.
 
 **Why Markdown, not JSON.** People edit this file by hand. Markdown is also
-smaller: three of the examples are 861, 1,777 and 2,405 characters as
-Markdown, and 1,385, 3,144 and 4,037 as compact JSON. Programs that want
+smaller: three of the examples are 895, 1,903 and 2,809 characters as
+Markdown, and 1,562, 3,796 and 5,141 as compact JSON. Programs that want
 typed fields use the JSON view (`whom.py json`).
 
 ## Requirements
@@ -267,43 +321,51 @@ requirement to prove each test can fail. The full format is in
 **Records**
 
 - **R1.** A record SHALL end every claim with a source label and a date.
-- **R2.** WHERE a record's tier is `derived`, the record SHALL contain no quoted text.
-- **R3.** IF a record says the person is not known, THEN the record SHALL contain no sections.
+- **R2.** WHERE a record states `quotes: no`, the record SHALL contain no quoted text.
+- **R3.** IF a record's identity is `unknown` or `ambiguous`, THEN the record SHALL contain no sections.
 - **R4.** IF a record's identity is `ambiguous`, THEN the record SHALL list at least two candidates.
 
-**Owed and Mutual**
+**Open and Mutual**
 
-- **R5.** IF a Mutual entry lacks evidence from either person, THEN the reader SHALL reject the status `attested`.
-- **R6.** WHEN a program refreshes a kept file, the program SHALL add only Owed entries marked `unconfirmed`.
-- **R7.** WHEN a program refreshes a kept file, the program SHALL add only Mutual entries with the status `proposed`.
+- **R5.** IF a Mutual entry that is not `proposed` lacks evidence from one of the two people, THEN the reader SHALL report a problem.
+- **R6.** WHEN a program refreshes a file, the program SHALL add only Open lines marked `unconfirmed`.
+- **R7.** WHEN a program refreshes a file, the program SHALL add only Mutual entries marked `proposed`.
 - **R8.** IF a Mutual entry is marked `superseded`, THEN the record SHALL name the entry that replaced it.
-- **R9.** WHEN two people record the same statement on the same date, the reader SHALL compute the same match code for both.
+- **R9.** WHEN two people record the same agreed statement on the same date, the reader SHALL compute the same match code for both.
 
 **Keeping and serving**
 
-- **R10.** WHEN a program refreshes a kept file, the program SHALL leave every line the holder wrote unchanged.
-- **R11.** WHEN a program serves a kept file, the program SHALL remove the Private section and everything else the format does not define.
-- **R12.** WHEN a consumer sets a size budget, the program SHALL return a record within the budget that lists every section it left out.
-- **R13.** WHILE a record is over its budget, the program SHALL drop past History entries before any Owed or Mutual entry.
-- **R14.** The JSON view SHALL contain nothing that is absent from the served record.
+- **R10.** WHEN a program refreshes a file, the program SHALL leave every line that is the owner's unchanged except an Open line marked `done` or `dropped`.
+- **R11.** WHEN a program makes a record from a file, the program SHALL remove the Private section and everything else the format does not define.
+- **R12.** WHEN a consumer sets a size limit, the program SHALL return a record within the limit that lists every section it left out.
+- **R13.** WHILE a record is over its size limit, the program SHALL drop log entries oldest first before any other line.
+- **R14.** The JSON view SHALL contain nothing that is absent from the record.
 
 **Extending**
 
-- **R15.** WHERE a Who line begins with a label, the JSON view SHALL report that label whatever it is.
+- **R15.** WHERE a Who line or a History line begins with a label, the JSON view SHALL report that label whatever it is.
+
+**Promises, the log and `unconfirmed`**
+
+- **R16.** WHEN a program refreshes a file, the program SHALL move each Open line marked `done` or `dropped` into History under the label for that mark.
+- **R17.** IF the owner has filed a promise as kept or dropped, THEN the program SHALL leave that promise out of the Open lines it adds.
+- **R18.** WHEN a program refreshes a file, the program SHALL keep every log entry the file already has.
+- **R19.** IF a Mutual entry is marked `done`, THEN the record SHALL give a source for what happened.
+- **R20.** WHERE a line in Who or History or Open is marked `unconfirmed`, the JSON view SHALL report that line as not confirmed.
 
 ## The reference reader
 
 One file, Python 3.9 or later, no dependencies.
 
 ```sh
-python3 whom.py lint examples/dana-okafor.whom.md                # check a record against the spec
-python3 whom.py lint --kept examples/dana-okafor.kept.whom.md    # check a kept file (private sections allowed)
-python3 whom.py serve examples/dana-okafor.kept.whom.md          # what a program would be handed
-python3 whom.py json examples/dana-okafor.whom.md                # the JSON view
-python3 whom.py trim examples/dana-okafor.whom.md --budget 900   # cut to a size
-python3 whom.py merge kept.whom.md fresh.whom.md                 # refresh a kept file
-python3 -m unittest discover -s tests                            # the tests
-python3 tests/mutants.py                                         # prove each requirement's test can fail
+python3 whom.py lint examples/dana-okafor.whom.md                  # check a record against the spec
+python3 whom.py lint --file examples/dana-okafor.file.whom.md      # check a file (private sections allowed)
+python3 whom.py serve examples/dana-okafor.file.whom.md            # the record a program would be handed
+python3 whom.py json examples/dana-okafor.whom.md                  # the JSON view
+python3 whom.py trim examples/dana-okafor.whom.md --max-chars 900  # cut to a size
+python3 whom.py merge file.whom.md fresh.whom.md                   # refresh a file
+python3 -m unittest discover -s tests                              # the tests
+python3 tests/mutants.py                                           # prove each requirement's test can fail
 ```
 
 ## Files
@@ -312,9 +374,9 @@ python3 tests/mutants.py                                         # prove each re
 |---|---|
 | [SPEC.md](SPEC.md) | The format |
 | [whom.py](whom.py) | Reference reader |
-| [examples/](examples) | Eight records, all invented |
+| [examples/](examples) | Eight examples, all invented |
 | [tests/](tests) | Tests, the requirement tests, and the mutants |
-| [PRIVACY.md](PRIVACY.md) | What a record should and should not contain |
+| [PRIVACY.md](PRIVACY.md) | What a file should and should not contain |
 | [LIMITATIONS.md](LIMITATIONS.md) | What 0.1 does not do |
 
 ## Related work
