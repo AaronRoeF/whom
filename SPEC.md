@@ -8,15 +8,19 @@ disagree, one of them has a bug.
 
 ## 0. Why WHOM.md
 
-A person's dealings with someone else are spread across email, chat, texts,
-calendars and notes, and every tool that needs that context rebuilds it from
-the raw messages, each in its own way. WHOM.md fixes one small, readable
-shape for it: who the person is to you, your history, what is open between
-you, and what you have agreed together, each line with its source and date.
-One file serves every tool, a person can read and correct it, and it costs a
-few hundred characters in a prompt. It is meant for keeping your word and
-looking after people. It keeps other
-people's words and your private notes out of what a program is handed.
+WHOM.md is for keeping your word to people and remembering who they are.
+What you know about someone, what you promised each other and what you
+agreed is spread across email, chat, texts, calendars and notes. WHOM.md
+gives it one small, readable shape: who the person is to you, your history,
+what is open between you, and what you have agreed, each line with its
+source and date.
+
+A person can read and correct the file. Any tool that acts for them toward
+that person can read it too, in a few hundred characters, without
+rebuilding it from raw messages. Files link to each other, so a folder of
+them is a graph of who you know and whom you have introduced. Private notes
+are never in a record, and the other person's own words are left out unless
+the owner sets `quotes: yes`.
 
 ## 1. Terms
 
