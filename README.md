@@ -12,13 +12,21 @@ The name is the four sections:
 | **O**pen | What one of you said you will do, and has not done yet |
 | **M**utual | What you have agreed together, and why |
 
-**Why it exists.** Any tool that acts for you toward another person needs
-the same context, and today each one rebuilds it from raw messages on every
+**Why I built it.** I value my relationships with people above everything
+else, and the commitments I make to them. I'm also forgetful about those
+commitments. Friends often ask me for advice on their startups, and what I
+promise most is an introduction: to an angel investor, a VC, a potential
+partner or a customer. Then the details of each company blur together and
+the intro slips. WHOM.md is how I keep track. One file per person: who they
+are to me, what's happened between us, what's open, and what we've agreed.
+The idea came from FOAF, the Friend of a Friend format from the early
+2000s.
+
+The same file is what a tool needs before it acts for me toward that
+person. Today each tool rebuilds that context from raw messages on every
 request: slowly, at a cost, and differently each time. WHOM.md is that
-context built once, small enough to put in any prompt, plain enough to read
-and correct by hand, with a source and a date on every line. It is for
-looking after the people in your life and keeping your word to them, not
-for keeping tabs on anyone.
+context built once, small enough for any prompt, plain enough to read and
+correct by hand, with a source and a date on every line.
 
 A WHOM.md file is distilled from many sources. A program builds it from the
 places where the relationship happens (email, Slack and other chat, text
@@ -52,8 +60,8 @@ tool that resolves mail, calendar, iMessage and contacts into one entry per
 person. Its WHOM.md output is in progress. Any program can write or read the
 format.
 
-> **Status: draft 0.1.** A reference reader with tests. The first producer,
-> exo-mesh, is in progress. Expect changes.
+> **Version 0.1.** The reference reader and its tests are in this repo.
+> exo-mesh is the first producer, and its WHOM.md support is being built now.
 
 ## Why use it
 
@@ -81,7 +89,7 @@ format.
   line you marked `done` or `dropped`, which it files in History for you.
 - **Small.** A record is what a program is handed. It is cut to a size the
   caller sets, so it fits in any prompt and leaves the context window for
-  the task. The example below is about 1,200 characters.
+  the task. The example below is about 1,300 characters.
 
 ## What it looks like
 
@@ -93,33 +101,36 @@ as_of: 2026-11-28
 fresh_until: 2026-12-05
 identity: confirmed
 quotes: no
-name: Dana Okafor
-emails: [dana@acme-robotics.example]
-org: Acme Robotics
+name: Maya Torres
+emails: [maya@fernlight.example]
+phones: ["+1 555 0187"]
+org: Fernlight
+title: Founder
 ---
 
-# Dana Okafor
+# Maya Torres
 
 ## Who
-- Role: Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit. [crm 2026-11-20]
-- Met: [Sam Rivera](sam-rivera.whom.md) introduced us at the fall meetup in 2024. [notes 2024-10-12]
-- Interests: Trail running. Restores old motorbikes. [notes 2025-06-08]
+- Relationship: Friend since university. Asks me for advice on Fernlight, her startup. [notes 2025-03-02]
+- Company: Fernlight makes scheduling software for small clinics. Four people; raised a pre-seed round in June. [mail 2026-06-14]
+- Family: Partner Dev; twin boys, born in 2024. [texts 2024-05-20]
+- Topics: Pricing for clinic chains; whether to hire a head of sales first. [notes 2026-11-21]
 
 ## History
-- Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
-- Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
-- Kept: Introduce Dana to our venue lead. [mail 2026-10-02]
-- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
-- 2026-11-20: Call. Dana raised the programme committee. [meeting-notes 2026-11-20]
+- Last contact 2026-11-21, a call about pricing. [calendar 2026-11-21]
+- We talk every few weeks, mostly by text. [texts 2026-11-28]
+- Kept: Introduce Maya to a clinic operator I know. [mail 2026-09-30]
+- Next: Send the angel intros when Maya's blurb arrives. (unconfirmed) [suggested 2026-11-28]
+- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]
 
 ## Open
-- O1 I will: Send the sponsor deck and the gold-tier terms. (due 2026-11-30, from M2) [meeting-notes 2026-11-16]
-- O2 They will: Return the signed order form. (from M2) [mail 2026-11-17]
+- O1 I will: Introduce Maya to two angel investors who back health software. (due 2026-12-05) [texts 2026-11-21]
+- O2 They will: Send a short blurb I can forward with the intros. [texts 2026-11-21]
 
 ## Mutual
-- M2 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
-  - mine: [mail 2026-11-16]
-  - theirs: [mail 2026-11-17]
+- M1 2026-11-21: A monthly call until her seed round closes.
+  - mine: [texts 2026-11-21]
+  - theirs: [texts 2026-11-21]
 ```
 
 `owner` is the person whose file this is: the "I" in `I will`. `name` is the
@@ -132,9 +143,9 @@ scheduled. A `Next:` line is the best next action. `(unconfirmed)` means a
 program wrote the line and you have not confirmed it. It can appear on any
 Who, History or Open line.
 
-More in [`examples/`](examples): the full version of this record, the other
-person's file with the same Mutual entry, a friend, a new contact, and a
-file with a Private section.
+More in [`examples/`](examples): a work relationship (a sponsorship) with
+the other person's file holding the same Mutual entry, a close friend, a new
+contact, and a file with a Private section.
 
 ## The interaction log (optional)
 
@@ -204,8 +215,7 @@ A History line may begin with a label too. These are common:
 ## Open and Mutual
 
 Open is there so that you keep your word, and know when someone has given
-you theirs. It is for looking after people. It is not for keeping tabs on
-them.
+you theirs. It is for looking after people.
 
 **Open is what is open between you:** what one of you said you will do and
 has not done yet. An Open line is a specific thing one person said,
@@ -381,6 +391,12 @@ python3 tests/mutants.py                                           # prove each 
 
 ## Related work
 
+- **FOAF** (Friend of a Friend, 2000), where this started. A FOAF file
+  describes a person and links to the people they know, in RDF, usually
+  published on the web. WHOM.md keeps the file per person and the links
+  between files (see [Files link into a graph](#files-link-into-a-graph)).
+  It adds what FOAF didn't cover: your history with someone, what's open
+  between you, and what you've agreed. It's Markdown, and it stays private.
 - **vCard and JSContact** ([RFC 9553](https://www.rfc-editor.org/rfc/rfc9553))
   describe who a person is. The header of a WHOM.md file maps onto JSContact.
   The sections describe who the person is to you, which those formats do not

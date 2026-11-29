@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.1 (draft, unreleased)
+## 0.1 (unreleased)
 
-First draft of the format.
+The first version of the format.
 
 - `SPEC.md`: the four sections (Who, History, Open, Mutual); sources on
   every claim; Open (what one of you said you will do and has not done yet)

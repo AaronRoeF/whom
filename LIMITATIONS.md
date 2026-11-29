@@ -1,8 +1,8 @@
 # Limitations of 0.1
 
-- **No independent implementations.** The reference reader in this
-  repository is the only code that reads or writes the format. Until a second,
-  separately written producer or consumer exists, this is a proposal.
+- **One implementation so far.** The reference reader in this repository is
+  the only released code that reads or writes the format. exo-mesh is the
+  first producer, and its support is being built now.
 - **Agreed means "the owner has evidence from both people", not "both people
   have signed".** A file is one person's. Nothing in 0.1 lets the other
   person confirm or reject a Mutual entry. The match code lets two people

@@ -1,6 +1,6 @@
 # WHOM.md specification
 
-Version 0.1 (draft).
+Version 0.1.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 [`whom.py`](whom.py) is the executable form of this document. If the two
@@ -15,7 +15,7 @@ shape for it: who the person is to you, your history, what is open between
 you, and what you have agreed together, each line with its source and date.
 One file serves every tool, a person can read and correct it, and it costs a
 few hundred characters in a prompt. It is meant for keeping your word and
-looking after people. It is not for keeping tabs on anyone. It keeps other
+looking after people. It keeps other
 people's words and your private notes out of what a program is handed.
 
 ## 1. Terms
@@ -246,7 +246,7 @@ Open is what is open between the owner and the person: what one of them
 said they will do and has not done yet.
 
 It is there so that the owner keeps their word, and knows when someone has
-given theirs. It is not for keeping tabs on anyone.
+given theirs.
 
 ### 6.1 Definition
 
@@ -689,6 +689,6 @@ whom(person, max_chars?, quotes?, purpose?) -> a WHOM.md record, as text
 
 ## 15. Versioning
 
-`whom: 0.1` identifies this draft. While the version begins with `0.`,
+`whom: 0.1` identifies this version. While the version begins with `0.`,
 anything may change between versions. A consumer that meets a version it
 does not know SHOULD refuse the document and say which version it saw.
