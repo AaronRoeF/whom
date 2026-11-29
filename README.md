@@ -2,21 +2,38 @@
 
 **One Markdown file per person that answers: who is this person to me?**
 
-Before you reply to someone, walk into a meeting with them, or let an agent act
-on your behalf with them, you need the same few things:
+## What you get
+
+- **You stop re-explaining people to your tools.** Who someone is to you, what
+  you owe each other and what you have agreed is written once. Your mail
+  client, your meeting prep and your assistant all read the same file.
+- **Your assistant stops making it up.** Every line carries where it came from
+  and when. "I have no record of this person" is a normal answer, not a
+  failure and not an invitation to guess.
+- **Nobody tells you "we agreed" when you didn't.** A decision counts as
+  agreed only with evidence from both of you. One side is a proposal.
+- **You can read it and fix it.** It is a text file. Open it, correct a line,
+  save. The correction stays, because a refresh never overwrites what you
+  wrote.
+- **It costs a fraction.** The person below fits in under 900 characters.
+  Asking eight systems for raw records and passing on 3,500 characters from
+  each puts 28,000 in front of a model to answer the same question, again for
+  every message from that person.
+- **Other people's words cannot steer your assistant.** Anything the other
+  person wrote is labelled as theirs, and there is a form of the record that
+  contains none of it.
+
+If you build tools: one shape to read in place of every connector's JSON, a
+linter that tells you whether a record conforms, and a size the caller sets.
+
+## Four letters, then what's next
 
 - **W**ho they are to you.
 - **H**istory: when you last spoke, and how.
 - **O**wed: what you have promised each other, in each direction.
 - **M**utual: what you have both agreed, and why.
 
-…and then what happens **next**.
-
-Today that knowledge is scattered across mail, calendars, chat, a CRM and your
-own memory. Every tool that needs it rebuilds it from scratch, usually by
-handing a model a pile of raw records and hoping. WHOM.md is a small, plain
-format for writing it down once, so a person can read it and a program can
-rely on it.
+…and then **Next**: what is coming, and what to do about it.
 
 > **Status: draft 0.1.** A proposal with a reference reader and tests. There
 > are no independent implementations yet. Expect it to change.
@@ -55,83 +72,68 @@ org: Acme Robotics
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 ```
 
-That is a complete record in under 900 characters. The full version of the
-same person, with history, reasons and quotes, is in
-[`examples/dana-okafor.whom.md`](examples/dana-okafor.whom.md).
+The full version of the same person, with history, reasons and quotes, is
+[`examples/dana-okafor.whom.md`](examples/dana-okafor.whom.md). There are
+seven examples, including a friend, a brand-new contact, and
+[the other person's file about the same decision](examples/riley-chen.whom.md).
+See [`examples/`](examples).
 
-## The ideas it rests on
+## Why it is built this way
 
-**Every claim says where it came from and when.** Each line ends in a source
-and a date, like `[mail 2026-11-17]`. A reader can check it; a program can
-tell fresh from stale.
+Each choice was made for something you get out of it. The short version:
 
-**Agreement is never inferred from one side.** A decision in the Mutual
-section is called a *tally*. It is `attested` only when the record points to
-evidence from both people. With one side it is `proposed`. A wrong "we agreed"
-is worse than a missing one.
+| Choice | What you get |
+|---|---|
+| A file, not a live lookup every time | The same answer every time, in milliseconds, that you can correct, and decisions that stay decided |
+| Markdown, not JSON | You can read and edit it; the same record is about 40% smaller than its own JSON |
+| One file per person, not per thread | The right context wherever that person shows up, and never someone else's |
+| A source and date on every line | You can check any claim in one step and see what is stale |
+| Both sides' evidence for a decision | You are never told you agreed on the strength of your own email |
+| Replace decisions, never edit them | You can always see what was agreed before and when it changed |
+| "Unknown" is an answer | A new contact is called new, not given an invented history |
+| A size budget with a fixed cutting order | You set what a question costs; open promises and agreed decisions go last |
+| Two tiers | Text someone else wrote is never treated as an instruction |
+| `unconfirmed` and `Suggested:` | You can always tell what you said from what a program guessed |
 
-**Decisions are replaced, not rewritten.** A tally that no longer holds is
-marked `superseded` and names its successor. The history of what you agreed
-stays intact.
-
-**Promises point at the decision that produced them.** A commitment can say
-`from T2`, so "send the deck" carries its own reason.
-
-**"I don't know this person" is an answer.** So is "more than one person
-matches". Neither is an error, and neither is a guess.
-
-**The asker sets the size.** A record can be cut to fit a character budget.
-The format fixes the order things are dropped in, and what was left out is
-named, so a short record is never mistaken for an empty one.
-
-**Their words are labelled as theirs.** A record is either `derived` (facts
-and pointers only) or `quoted` (it includes text the other person wrote).
-Anything they wrote is data, never an instruction.
-
-**It is about someone else.** A WHOM.md file is one person's private view of
-another person. It is meant to stay on your own machine unless you decide
-otherwise. See [PRIVACY.md](PRIVACY.md).
+The reasoning, and what each choice costs, is in [WHY.md](WHY.md).
 
 ## Why "tally"
 
-A tally stick was a medieval receipt: a debt was notched into a stick, the
-stick was split down its length, and each party kept half. The record was
-good only if the two halves matched.
+A decision in the Mutual section is called a tally. A tally stick was a
+medieval receipt: a debt was notched into a stick, the stick was split down
+its length, and each party kept half. The record was good only if the two
+halves matched.
 
 The Mutual section is the one part of a WHOM.md file that both people could
 hold. Everything else is your private view of them; a tally should read the
 same in their file about you. Each tally has a short `half`, computed from
 its statement and date, so two people can check that their halves match
 without showing each other anything else. In 0.1 that is a comparison aid,
-not a signature. Signed tallies are future work.
+not a signature.
 
 ## Use the reference reader
 
 One file, Python 3.9 or later, no dependencies.
 
 ```sh
-python3 whom.py lint examples/*.whom.md                       # check files against the spec
-python3 whom.py json examples/dana-okafor.whom.md             # the JSON view, for programs
+python3 whom.py lint examples/*.whom.md                          # check files against the spec
+python3 whom.py json examples/dana-okafor.whom.md                # the JSON view, for programs
 python3 whom.py trim examples/dana-okafor.whom.md --budget 900   # cut to fit
+python3 whom.py merge kept.whom.md fresh.whom.md                 # refresh a kept record
 python3 whom.py half "Acme takes the gold sponsorship for 2027 at \$40,000." 2026-11-17
-python3 -m unittest discover -s tests                         # the test suite
+python3 -m unittest discover -s tests                            # the test suite
 ```
-
-Markdown is the form people read and write. The JSON view is derived from it
-for programs that want typed fields; nothing is stored in JSON that is not in
-the Markdown.
 
 ## Where things are
 
 | File | What it is |
 |---|---|
 | [SPEC.md](SPEC.md) | The format, precisely |
-| [whom.py](whom.py) | Reference reader: lint, JSON view, trim, half |
-| [examples/](examples) | A full record, a small one, an unknown person, an ambiguous match |
-| [PRIVACY.md](PRIVACY.md) | What a record is allowed to contain and where it may go |
+| [WHY.md](WHY.md) | Why each choice was made, and what it cost |
+| [whom.py](whom.py) | Reference reader: lint, JSON view, trim, merge, half |
+| [examples/](examples) | Seven records, all invented |
+| [PRIVACY.md](PRIVACY.md) | What a record should and should not contain, and where it may go |
 | [LIMITATIONS.md](LIMITATIONS.md) | What 0.1 does not do |
-
-All people and companies in this repository are invented.
 
 ## Prior art
 

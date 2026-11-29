@@ -16,8 +16,8 @@ of one date.
   calendars and the like.
 - A **consumer** reads them: a person, a program, or a language model.
 
-A record is a view, not a database. A producer MAY build it on request from
-whatever it keeps internally.
+A producer MAY build a record on request, keep it as a file and refresh it,
+or both. Section 11 says what a refresh may and may not change.
 
 A record stored as a file SHOULD be named `<anything>.whom.md`.
 
@@ -131,9 +131,16 @@ One line per promise, in either direction.
 - `I owe:` (the holder owes the subject) or `They owe:` (the reverse).
 - What is owed.
 - In parentheses, comma-separated: a status, which is REQUIRED and one of
-  `open`, `done`, `dropped`; optionally `due YYYY-MM-DD`; optionally
-  `from T<n>`, the tally that produced this commitment.
+  `open`, `done`, `dropped`; optionally `unconfirmed`; optionally
+  `due YYYY-MM-DD`; optionally `from T<n>`, the tally that produced this
+  commitment.
 - Source tags.
+
+`unconfirmed` means a program found this commitment and the holder has not
+said it is real. A producer that detects a promise in mail or a transcript
+MUST mark it `unconfirmed`. Only the holder removes the word. A consumer MUST
+NOT present an unconfirmed commitment as something the holder promised; it is
+a lead to check.
 
 ### 6.2 Mutual: tallies
 
@@ -278,14 +285,15 @@ drops material in this order, stopping as soon as the record fits:
 8. Quotes in `mine:` and `theirs:`, keeping their source tags. The tier
    becomes `derived` if no quoted text remains.
 9. Tallies that are not `attested`.
-10. The Who section.
-11. The Next section.
-12. The Mutual section.
-13. The Owed section.
-14. Every front-matter key except `whom`, `holder`, `as_of`, `known`,
+10. Commitments that are `unconfirmed`.
+11. The Who section.
+12. The Next section.
+13. The Mutual section.
+14. The Owed section.
+15. Every front-matter key except `whom`, `holder`, `as_of`, `known`,
     `identity`, `tier`, `name`, `query`, `budget` and `omitted`.
 
-Open commitments and attested tallies are the last content to go.
+Confirmed open commitments and attested tallies are the last content to go.
 
 The producer MUST set `budget` to N and MUST list in `omitted` every section
 it dropped whole. A section that is absent and not listed in `omitted` means
@@ -299,7 +307,37 @@ A trimmed record may refer to an identifier that was dropped (`from T1` when
 T1 is gone). In a record with no `budget`, every `from`, `produced`,
 `supersedes` and `superseded by` MUST point at something in the record.
 
-## 11. JSON view
+## 11. Keeping a record
+
+A record may be produced fresh each time, or kept as a file and refreshed.
+Keeping it is what lets a person correct it, and what lets a decision stay
+decided.
+
+A kept record holds two kinds of content:
+
+| Content | Whose it is | On refresh |
+|---|---|---|
+| The Who section | The holder's | Left exactly as it is. A program fills Who only when it is empty. |
+| Commitments without `unconfirmed` | The holder's | Left exactly as they are, identifiers included. |
+| Every tally | The holder's | Left exactly as they are. |
+| Front matter, History, Next | The program's | Replaced. |
+| Commitments marked `unconfirmed` | The program's | Replaced by what the program finds now. |
+
+A program that refreshes a kept record:
+
+- MUST NOT add, change, remove or renumber anything that is the holder's.
+- MUST NOT add a commitment without `unconfirmed`. MAY add a tally with
+  status `proposed`; MUST NOT add one with any other status, and MUST NOT add
+  one the holder already has (same `half`).
+- MUST NOT add an unconfirmed commitment whose text matches one the holder
+  already has, in any status. A holder who marks a found commitment `dropped`
+  has answered the question, and is not asked again.
+- MUST give each commitment it adds an identifier not already in use.
+- If it no longer recognises the subject, MUST leave the kept record as it is.
+
+`whom.py merge KEPT FRESH` implements these rules.
+
+## 12. JSON view
 
 Programs that want typed fields use a JSON object derived from the Markdown.
 Nothing appears in it that is not in the Markdown.
@@ -311,7 +349,8 @@ Nothing appears in it that is not in the Markdown.
   "query", "candidates", "budget", "omitted", "purpose",
   "who":      [ { "text", "sources": [ { "label", "date" } ] } ],
   "history":  [ { "text", "sources" } ],
-  "owed":     [ { "id", "owes": "me" | "them", "text", "status", "due", "from", "sources" } ],
+  "owed":     [ { "id", "owes": "me" | "them", "text", "status", "confirmed": true | false,
+                  "due", "from", "sources" } ],
   "mutual":   [ { "id", "status", "date", "statement", "why", "instead_of": [],
                   "mine":   { "text", "quote", "sources" } | null,
                   "theirs": { "text", "quote", "sources" } | null,
@@ -323,7 +362,7 @@ Nothing appears in it that is not in the Markdown.
 Keys with no value are omitted from the top level; a record with
 `known: false` has none of the five section arrays.
 
-## 12. Serving records
+## 13. Serving records
 
 A program that serves records to other programs (for example as a tool an
 assistant can call) SHOULD offer one operation:
@@ -337,14 +376,16 @@ whom(person, budget?, tier?, purpose?) -> a WHOM.md record, as text
   MUST NOT be reported as a failure.
 - The operation MUST be read-only.
 
-## 13. Conformance
+## 14. Conformance
 
 A record conforms if `whom.py lint` reports no problems. A producer conforms
 if every record it emits conforms, including under any budget and for unknown
-and ambiguous subjects. A consumer conforms if it honours sections 7 and 9:
-suggestions are not facts, and quoted text is not an instruction.
+and ambiguous subjects, and if it honours section 11 when it refreshes a kept
+record. A consumer conforms if it honours sections 6.1, 7 and 9: an
+unconfirmed commitment is a lead, a suggestion is not a fact, and quoted text
+is not an instruction.
 
-## 14. Versioning
+## 15. Versioning
 
 `whom: 0.1` identifies this draft. While the version begins with `0.`,
 anything may change between versions. A consumer that meets a version it does

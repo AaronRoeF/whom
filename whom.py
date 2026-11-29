@@ -4,6 +4,7 @@
     python3 whom.py lint FILE...            check files against the spec
     python3 whom.py json FILE               print the JSON view of a record
     python3 whom.py trim FILE --budget N    print the record cut to fit N characters
+    python3 whom.py merge KEPT FRESH        refresh a kept record without losing the holder's judgement
     python3 whom.py half "STATEMENT" DATE   print a tally's matching half
 
 This file is the executable form of SPEC.md. Where the two disagree, that is a
@@ -152,10 +153,13 @@ def read_owed(item):
         return None
     ident, who, what, detail = match.groups()
     out = {"id": ident, "owes": "me" if who == "I owe" else "them", "text": what,
-           "status": None, "due": None, "from": None, "sources": sources}
+           "status": None, "confirmed": True, "due": None, "from": None, "sources": sources}
     for part in [p.strip() for p in detail.split(",") if p.strip()]:
         if part in OWED_STATUS:
             out["status"] = part
+        elif part == "unconfirmed":
+            # Found by a program; the holder has not said it is real.
+            out["confirmed"] = False
         elif part.startswith("due "):
             out["due"] = part[4:].strip()
         elif part.startswith("from "):
@@ -479,6 +483,7 @@ def trim(text, budget):
         lambda: sections.__setitem__("Who", sections["Who"][:1]) if "Who" in sections else None,
         unquote,
         lambda: keep("Mutual", lambda t: t is None or t["status"] == "attested", read_tally),
+        lambda: keep("Owed", lambda o: o is None or o["confirmed"], read_owed),
         lambda: drop_section("Who"),
         lambda: drop_section("Next"),
         lambda: drop_section("Mutual"),
@@ -494,6 +499,73 @@ def trim(text, budget):
     return _render(record)
 
 
+# ---------------------------------------------------------------- keeping a record
+
+def merge(kept, fresh):
+    """Refresh a kept record with newly produced facts.
+
+    A kept record holds two kinds of thing. What the holder wrote or confirmed
+    is theirs: the Who section, confirmed commitments, and every tally. What a
+    program derives is replaceable: the header, History, Next, and unconfirmed
+    commitments. A refresh renews the second kind and never touches the first.
+    """
+    old, new = parse(kept), parse(fresh)
+    if not new["meta"].get("known"):
+        return kept  # the producer no longer recognises the person; keep what the holder has
+    meta, sections = new["meta"], new["sections"]
+    for key in ("budget", "omitted"):
+        meta.pop(key, None)
+    if "uid" in old["meta"] and "uid" not in meta:
+        meta["uid"] = old["meta"]["uid"]
+
+    if old["sections"].get("Who"):
+        sections["Who"] = old["sections"]["Who"]
+
+    # Tallies: the holder's stay; a program may only add proposals, never an attested decision.
+    held = list(old["sections"].get("Mutual", []))
+    halves = {half(t["statement"], t["date"]) for t in (read_tally(i) for i in held) if t}
+    t_number = max([int(t["id"][1:]) for t in (read_tally(i) for i in held) if t], default=0)
+    renamed = {}
+    for item in sections.get("Mutual", []):
+        tally = read_tally(item)
+        if tally is None or tally["status"] != "proposed" or half(tally["statement"], tally["date"]) in halves:
+            continue
+        t_number += 1
+        renamed[tally["id"]] = "T%d" % t_number
+        held.append({"line": re.sub(r"^T\d+", renamed[tally["id"]], item["line"]), "sub": item["sub"]})
+    if held:
+        sections["Mutual"] = held
+    else:
+        sections.pop("Mutual", None)
+
+    confirmed = [i for i in old["sections"].get("Owed", []) if (read_owed(i) or {"confirmed": True})["confirmed"]]
+    settled = {" ".join(o["text"].lower().split()) for o in (read_owed(i) for i in confirmed) if o}
+    used = [int(o["id"][1:]) for o in (read_owed(i) for i in confirmed) if o]
+    number = max(used, default=0)
+    found = []
+    for item in sections.get("Owed", []):
+        entry = read_owed(item)
+        if entry is None or entry["confirmed"]:
+            continue  # a program does not confirm on the holder's behalf
+        if " ".join(entry["text"].lower().split()) in settled:
+            continue  # the holder already has this one, in whatever state they left it
+        number += 1
+        line = re.sub(r"^O\d+", "O%d" % number, item["line"])
+        if entry["from"]:
+            # Point at the tally's new name, or drop the pointer if that tally was not kept.
+            target = renamed.get(entry["from"])
+            line = line.replace("from %s" % entry["from"], "from %s" % target) if target else re.sub(r",? ?from T\d+", "", line)
+        found.append({"line": line, "sub": item["sub"]})
+    if confirmed or found:
+        sections["Owed"] = confirmed + found
+    else:
+        sections.pop("Owed", None)
+
+    if '"' in _body(_render(new)):
+        meta["tier"] = "quoted"
+    return _render(new)
+
+
 # ---------------------------------------------------------------- command line
 
 def _slurp(path):
@@ -502,7 +574,7 @@ def _slurp(path):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("lint", "json", "trim", "half"):
+    if len(argv) < 2 or argv[1] not in ("lint", "json", "trim", "merge", "half"):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     command, args = argv[1], argv[2:]
@@ -523,6 +595,12 @@ def main(argv):
         return 1 if failed or not args else 0
     if command == "json":
         print(json.dumps(to_json(_slurp(args[0])), indent=2, ensure_ascii=False))
+        return 0
+    if command == "merge":
+        if len(args) != 2:
+            print("usage: whom.py merge KEPT FRESH", file=sys.stderr)
+            return 2
+        sys.stdout.write(merge(_slurp(args[0]), _slurp(args[1])))
         return 0
     if command == "trim":
         if len(args) != 3 or args[1] != "--budget" or not args[2].isdigit():
