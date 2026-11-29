@@ -1,18 +1,18 @@
 # WHOM.md
 
-One small file per person that tells you, and every tool you use, where the
-two of you stand.
+**Ask your assistant what you promised someone, or what the two of you
+agreed. It re-reads your inbox and guesses.**
 
-**What you promised. What they promised. What you both decided. What is
-next.** Every line has a source and a date.
+WHOM.md replaces the guess with one small file per person: what you
+promised, what they promised, what you both decided, and what is next. Every
+line has a source and a date.
 
-A WHOM.md file is a distillation of one relationship. It is built from your
-mail, calendar, messages, notes and CRM, once, and refreshed as things
-change. Your tools read the file. They stop rebuilding the picture from raw
-records on every request.
+The file is a distillation of one relationship. It is built from your mail,
+calendar, messages, notes and CRM, once, and refreshed as things change. No
+tool has to rebuild the picture on every request.
 
 It is not a contacts manager. A contact card holds a name and a number. A
-WHOM.md file holds the state of a relationship.
+WHOM.md file holds where the two of you stand.
 
 ```
  mail   calendar   messages   notes   CRM
@@ -30,28 +30,22 @@ WHOM.md file holds the state of a relationship.
 > **Status: draft 0.1.** A proposal with a reference reader and tests. No
 > independent implementations yet. Expect changes.
 
-## The problem
+## What this solves
 
-- Your history with a person is scattered across mail, calendar, messages,
-  notes and a CRM.
-- Every tool rebuilds the picture from raw records on every request. That is
-  slow, and you pay for it each time.
-- The rebuilt summary changes from run to run. A wrong one cannot be
-  corrected.
-- Nothing stops a tool from mixing up two people.
-- Nothing stops a tool from reporting an agreement only one of you stated.
-
-## What you get
-
-- **One picture.** Every tool reads the same file.
-- **Promises, both ways.** What you owe them and what they owe you.
-- **Real decisions.** Agreed only when both of you said so.
-- **Proof.** A source and a date on every line.
-- **Control.** It is a text file. A refresh never changes what you wrote.
-- **Small.** A full record fits in under 900 characters.
-- **No guessing.** Someone it does not know is reported as unknown.
-- **Their words kept apart.** A record can exclude all text written by
-  anyone else.
+- **Scattered history.** Mail, calendar, messages, notes and CRM become one
+  file that every tool reads.
+- **Rebuilt on every request.** The picture is built once. You stop paying
+  for it each time, and the answer stops changing from run to run.
+- **Forgotten promises.** What you owe them and what they owe you, with
+  dates.
+- **Invented agreements.** A decision counts only when both of you said so.
+- **Claims you cannot check.** Every line has a source and a date.
+- **Summaries you cannot fix.** It is a text file. A refresh never changes
+  what you wrote.
+- **Mixed-up people.** One file per person. Someone unknown is reported as
+  unknown.
+- **Their words read as instructions.** A record can exclude all text written
+  by anyone else.
 
 ## The sections
 
