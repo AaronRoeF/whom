@@ -15,16 +15,16 @@ It is not a contacts manager. A contact card holds a name and a number. A
 WHOM.md file holds where the two of you stand.
 
 ```
- mail   calendar   messages   notes   CRM
-   \       |          |         |      /
-    +------+-----+----+---------+-----+
-                 |
-                 v   distilled once, refreshed as things change
-        dana-okafor.whom.md      (under 900 characters)
-                 |
-    +------------+-------------+-------------+
-    v            v             v             v
-   you      mail client   meeting prep   assistant
+ mail  calendar  messages  notes  CRM
+    \      |        |        |     /
+     +-----+----+---+--------+----+
+                |
+                v  distilled once
+       dana-okafor.whom.md
+                |
+     +----------+-----------+
+     v          v           v
+    you    mail client   assistant
 ```
 
 > **Status: draft 0.1.** A proposal with a reference reader and tests. No
