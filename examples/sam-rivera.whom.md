@@ -25,19 +25,19 @@ handles: ["@samrivera"]
 - Longest gap was six weeks in spring 2026, while Sam was moving. [texts 2026-05-12]
 
 ## Owed
-- O1 I owe: Return the tent and both sleeping mats. (open) [texts 2026-09-14]
-- O2 They owe: Send the photos from the lake trip. (open) [texts 2026-09-15]
-- O3 I owe: Be a reference for Sam's flat application. (done) [texts 2026-04-02]
+- C1 I owe: Return the tent and both sleeping mats. (open) [texts 2026-09-14]
+- C2 They owe: Send the photos from the lake trip. (open) [texts 2026-09-15]
+- C3 I owe: Be a reference for Sam's flat application. (done) [texts 2026-04-02]
 
 ## Mutual
-- T1 attested 2026-11-23: We walk the coast path together over the first weekend of May 2027.
+- D1 attested 2026-11-23: We walk the coast path together over the first weekend of May 2027.
   - why: It is the only weekend before summer when neither of us is travelling.
   - instead of: a week in the mountains in June; putting it off another year.
   - mine: [texts 2026-11-23]
   - theirs: [texts 2026-11-23]
-- T2 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
+- D2 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
   - mine: [texts 2026-11-23]
 
 ## Next
 - 2026-12-14: Sam's birthday. [contacts 2026-11-28]
-- Suggested: ask whether the ferry split (T2) works for Sam, so it stops being a proposal. [suggested 2026-11-28]
+- Suggested: ask whether the ferry split (D2) works for Sam, so it stops being a proposal. [suggested 2026-11-28]

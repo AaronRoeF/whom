@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Reference reader for WHOM.md, version 0.1. Standard library only.
 
-    python3 whom.py lint FILE...            check files against the spec
+    python3 whom.py lint [--kept] FILE...   check files against the spec
     python3 whom.py json FILE               print the JSON view of a record
+    python3 whom.py serve FILE              print what may be handed to a program: no private notes
     python3 whom.py trim FILE --budget N    print the record cut to fit N characters
-    python3 whom.py merge KEPT FRESH        refresh a kept record without losing the holder's judgement
-    python3 whom.py half "STATEMENT" DATE   print a tally's matching half
+    python3 whom.py merge KEPT FRESH        refresh a kept file without touching what its holder wrote
+    python3 whom.py match "STATEMENT" DATE  print a decision's match code
 
 This file is the executable form of SPEC.md. Where the two disagree, that is a
 bug in one of them: please report it.
@@ -19,17 +20,23 @@ VERSION = "0.1"
 SECTIONS = ["Who", "History", "Owed", "Mutual", "Next"]
 IDENTITY = {"confirmed", "probable", "ambiguous", "unknown"}
 TIERS = {"derived", "quoted"}
-OWED_STATUS = {"open", "done", "dropped"}
-TALLY_STATUS = {"proposed", "attested", "disputed", "superseded"}
-TALLY_KEYS = {"why", "instead of", "mine", "theirs", "produced", "supersedes", "superseded by", "half"}
+COMMITMENT_STATUS = {"open", "done", "dropped"}
+DECISION_STATUS = {"proposed", "attested", "disputed", "superseded"}
+DECISION_KEYS = {"why", "instead of", "mine", "theirs", "produced", "supersedes", "superseded by", "match"}
 LIST_KEYS = {"emails", "phones", "handles", "candidates", "omitted"}
+# Front-matter keys the format defines. Any other key in a kept file is the holder's own.
+DEFINED_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "emails", "phones", "handles",
+                "org", "title", "uid", "query", "candidates", "budget", "omitted", "purpose")
+# Of those, the ones a program rewrites when it refreshes a kept file.
+PROGRAM_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "emails", "phones", "handles",
+                "org", "title", "purpose")
 HEADER_FLOOR = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "query", "budget", "omitted")
 
 DATE = r"\d{4}-\d{2}-\d{2}"
 TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
 TAGS_AT_END = re.compile(r"((?:\s*\[[^\[\]]+\])+)\s*$")
-OWED = re.compile(r"^(O\d+) (I owe|They owe): (.+?) \(([^()]*)\)$")
-TALLY = re.compile(r"^(T\d+) (\w+) (%s): (.+)$" % DATE)
+COMMITMENT = re.compile(r"^(C\d+) (I owe|They owe): (.+?) \(([^()]*)\)$")
+DECISION = re.compile(r"^(D\d+) (\w+) (%s): (.+)$" % DATE)
 SCHEDULED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
 QUOTE = re.compile(r'"([^"]*)"')
 
@@ -72,17 +79,24 @@ def _inline_list(text):
     return [str(_scalar(i)) for i in items]
 
 
-def _front_matter(lines):
+def _split(text):
+    """Return (front-matter lines, body lines). Raises WhomError if there is no front matter."""
+    lines = text.replace("\r\n", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
         raise WhomError("a record starts with a front-matter block between --- lines")
-    meta, i = {}, 1
-    while i < len(lines) and lines[i].strip() != "---":
-        line = lines[i]
-        i += 1
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            return lines[1:i], lines[i + 1:]
+    raise WhomError("front matter is not closed with ---")
+
+
+def _front_matter(lines):
+    meta = {}
+    for number, line in enumerate(lines, 2):
         if not line.strip():
             continue
         if ":" not in line:
-            raise WhomError("front matter line %d is not `key: value`" % i)
+            raise WhomError("front matter line %d is not `key: value`" % number)
         key, value = line.split(":", 1)
         key, value = key.strip(), value.strip()
         if value.startswith("[") and value.endswith("]"):
@@ -91,9 +105,15 @@ def _front_matter(lines):
             meta[key] = [str(_scalar(value))] if value else []
         else:
             meta[key] = _scalar(value)
-    if i >= len(lines):
-        raise WhomError("front matter is not closed with ---")
-    return meta, i + 1
+    return meta
+
+
+def _body(text):
+    """Everything after the front matter, as one string."""
+    try:
+        return "\n".join(_split(text)[1])
+    except WhomError:
+        return ""
 
 
 def _split_sources(text):
@@ -107,28 +127,31 @@ def _split_sources(text):
     return text[: match.start()].strip(), sources
 
 
-def _body(text):
-    """Everything after the front matter."""
-    parts = text.replace("\r\n", "\n").split("\n---\n", 1)
-    return parts[1] if len(parts) == 2 else ""
-
-
 def parse(text):
-    """Parse a record into a plain dict. Raises WhomError if it has no usable shape."""
-    lines = text.replace("\r\n", "\n").split("\n")
-    meta, start = _front_matter(lines)
-    record = {"meta": meta, "title": None, "sections": {}, "order": [], "notes": []}
-    section, item = None, None
-    for raw in lines[start:]:
-        if not raw.strip():
+    """Parse a record into a plain dict. Raises WhomError if it has no usable shape.
+
+    `sections` holds the five sections the format defines. Any other `## `
+    section is the holder's private notes: its name is listed in `private`
+    and its content is not interpreted.
+    """
+    front, body = _split(text)
+    record = {"meta": _front_matter(front), "title": None, "sections": {}, "order": [], "private": [], "notes": []}
+    section, item, private = None, None, False
+    for raw in body:
+        if raw.startswith("## "):
+            section = raw[3:].strip()
+            record["order"].append(section)
+            private = section not in SECTIONS
+            if private:
+                record["private"].append(section)
+            else:
+                record["sections"][section] = []
+            item = None
+            continue
+        if private or not raw.strip():
             continue
         if raw.startswith("# "):
             record["title"] = raw[2:].strip()
-        elif raw.startswith("## "):
-            section = raw[3:].strip()
-            record["sections"][section] = []
-            record["order"].append(section)
-            item = None
         elif raw.startswith("- ") and section:
             item = {"line": raw[2:].strip(), "sub": []}
             record["sections"][section].append(item)
@@ -146,16 +169,16 @@ def read_claim(item):
     return {"text": text, "sources": sources}
 
 
-def read_owed(item):
+def read_commitment(item):
     text, sources = _split_sources(item["line"])
-    match = OWED.match(text)
+    match = COMMITMENT.match(text)
     if not match:
         return None
     ident, who, what, detail = match.groups()
     out = {"id": ident, "owes": "me" if who == "I owe" else "them", "text": what,
            "status": None, "confirmed": True, "due": None, "from": None, "sources": sources}
     for part in [p.strip() for p in detail.split(",") if p.strip()]:
-        if part in OWED_STATUS:
+        if part in COMMITMENT_STATUS:
             out["status"] = part
         elif part == "unconfirmed":
             # Found by a program; the holder has not said it is real.
@@ -169,8 +192,8 @@ def read_owed(item):
     return out
 
 
-def read_tally(item):
-    match = TALLY.match(item["line"])
+def read_decision(item):
+    match = DECISION.match(item["line"])
     if not match:
         return None
     ident, status, date, statement = match.groups()
@@ -201,16 +224,20 @@ def _evidence(value):
     return {"text": text, "quote": quote.group(1) if quote else None, "sources": sources}
 
 
-def half(statement, date):
-    """The matching half of a tally: equal for two holders who recorded the same thing."""
+def match_code(statement, date):
+    """The same for two people who recorded the same decision on the same date."""
     canonical = " ".join(statement.lower().split()).rstrip(".") + "|" + date
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- lint
 
-def lint(text):
-    """Return a list of problems. An empty list means the record conforms."""
+def lint(text, kept=False):
+    """Return a list of problems. An empty list means the record conforms.
+
+    A record handed to a program has only the five sections. A kept file
+    (`kept=True`) may also hold the holder's private sections.
+    """
     try:
         record = parse(text)
     except WhomError as error:
@@ -248,19 +275,21 @@ def lint(text):
         if record["sections"]:
             say("a record for an unknown or ambiguous person has no sections")
 
+    if not kept:
+        for name in record["private"]:
+            say("`## %s` is not one of %s. Private sections belong in a kept file and are removed before a record "
+                "is handed to a program (`whom.py serve`)" % (name, ", ".join(SECTIONS)))
+        for key in meta:
+            if key not in DEFINED_KEYS:
+                say("front matter: `%s` is not a key the format defines. The holder's own keys stay in the kept file" % key)
     seen = [s for s in record["order"] if s in SECTIONS]
-    for name in record["order"]:
-        if name not in SECTIONS:
-            say("unknown section `## %s` (allowed, in order: %s)" % (name, ", ".join(SECTIONS)))
     if seen != sorted(seen, key=SECTIONS.index) or len(seen) != len(set(seen)):
-        say("sections must appear once each and in the order %s" % ", ".join(SECTIONS))
+        say("the sections %s must appear at most once each and in that order" % ", ".join(SECTIONS))
     for name in meta.get("omitted") or []:
         if name.capitalize() not in SECTIONS:
             say("front matter: `omitted` names an unknown section `%s`" % name)
         elif name.capitalize() in record["sections"]:
             say("front matter: `omitted` lists `%s`, but that section is present" % name)
-
-    quoted = False
 
     def need_sources(where, sources):
         if not sources:
@@ -268,21 +297,19 @@ def lint(text):
 
     for section in ("Who", "History"):
         for n, item in enumerate(record["sections"].get(section, []), 1):
-            claim = read_claim(item)
-            need_sources("%s line %d" % (section, n), claim["sources"])
-            quoted = quoted or bool(QUOTE.search(claim["text"]))
+            need_sources("%s line %d" % (section, n), read_claim(item)["sources"])
 
-    owed_ids, tally_ids = set(), set()
-    owed = [read_owed(i) for i in record["sections"].get("Owed", [])]
-    tallies = [read_tally(i) for i in record["sections"].get("Mutual", [])]
-    for n, entry in enumerate(owed, 1):
+    commitment_ids, decision_ids = set(), set()
+    commitments = [read_commitment(i) for i in record["sections"].get("Owed", [])]
+    decisions = [read_decision(i) for i in record["sections"].get("Mutual", [])]
+    for n, entry in enumerate(commitments, 1):
         if entry is None:
-            say("Owed line %d: expected `O1 I owe: what. (open, due 2026-11-30, from T1) [source date]`" % n)
+            say("Owed line %d: expected `C1 I owe: what. (open, due 2026-11-30, from D1) [source date]`" % n)
             continue
-        if entry["id"] in owed_ids:
+        if entry["id"] in commitment_ids:
             say("Owed: %s is used twice" % entry["id"])
-        owed_ids.add(entry["id"])
-        if entry["status"] not in OWED_STATUS:
+        commitment_ids.add(entry["id"])
+        if entry["status"] not in COMMITMENT_STATUS:
             say("Owed %s: state one of open, done, dropped" % entry["id"])
         if entry["due"] and not re.fullmatch(DATE, entry["due"]):
             say("Owed %s: `due` must be a date" % entry["id"])
@@ -290,48 +317,48 @@ def lint(text):
             say("Owed %s: did not understand `%s`" % (entry["id"], "`, `".join(entry["unknown"])))
         need_sources("Owed %s" % entry["id"], entry["sources"])
 
-    for n, tally in enumerate(tallies, 1):
-        if tally is None:
-            say("Mutual line %d: expected `T1 attested 2026-11-17: what was agreed.`" % n)
+    for n, decision in enumerate(decisions, 1):
+        if decision is None:
+            say("Mutual line %d: expected `D1 attested 2026-11-17: what was decided.`" % n)
             continue
-        ident, fields = tally["id"], tally["fields"]
-        if ident in tally_ids:
+        ident, fields = decision["id"], decision["fields"]
+        if ident in decision_ids:
             say("Mutual: %s is used twice" % ident)
-        tally_ids.add(ident)
-        if tally["status"] not in TALLY_STATUS:
-            say("Mutual %s: status must be one of %s" % (ident, ", ".join(sorted(TALLY_STATUS))))
+        decision_ids.add(ident)
+        if decision["status"] not in DECISION_STATUS:
+            say("Mutual %s: status must be one of %s" % (ident, ", ".join(sorted(DECISION_STATUS))))
         for key in fields:
-            if key not in TALLY_KEYS:
+            if key not in DECISION_KEYS:
                 say("Mutual %s: unknown line `%s:`" % (ident, key))
-        for line in tally.get("unknown", []):
+        for line in decision.get("unknown", []):
             say("Mutual %s: did not understand `%s`" % (ident, line))
         sides = {side: _evidence(fields[side]) for side in ("mine", "theirs") if side in fields}
         for side, evidence in sides.items():
             need_sources("Mutual %s `%s`" % (ident, side), evidence["sources"])
-            quoted = quoted or (side == "theirs" and evidence["quote"] is not None)
-        # The rule the format exists for: agreement is never inferred from one side.
-        if tally["status"] in ("attested", "superseded") and len(sides) < 2:
-            say("Mutual %s: `%s` needs evidence from both sides (`mine:` and `theirs:`); with one side it is `proposed`"
-                % (ident, tally["status"]))
-        if tally["status"] == "proposed" and not sides:
+        # Agreement is never inferred from one side.
+        if decision["status"] in ("attested", "superseded") and len(sides) < 2:
+            say("Mutual %s: `%s` needs evidence from both people (`mine:` and `theirs:`); with one it is `proposed`"
+                % (ident, decision["status"]))
+        if decision["status"] == "proposed" and not sides:
             say("Mutual %s: a proposal needs `mine:` or `theirs:`" % ident)
-        if tally["status"] == "superseded" and "superseded by" not in fields:
-            say("Mutual %s: a superseded tally names its successor with `superseded by:`" % ident)
-        if "half" in fields and fields["half"] != half(tally["statement"], tally["date"]):
-            say("Mutual %s: `half` does not match the statement and date" % ident)
+        if decision["status"] == "superseded" and "superseded by" not in fields:
+            say("Mutual %s: a superseded decision names its successor with `superseded by:`" % ident)
+        if "match" in fields and fields["match"] != match_code(decision["statement"], decision["date"]):
+            say("Mutual %s: `match` is not the code for this statement and date" % ident)
 
     omitted = {name.lower() for name in meta.get("omitted") or []}
-    for tally in [t for t in tallies if t]:
+    trimmed = bool(meta.get("budget"))
+    for decision in [d for d in decisions if d]:
         for key in ("supersedes", "superseded by"):
-            target = tally["fields"].get(key)
-            if target and target not in tally_ids and not meta.get("budget"):
-                say("Mutual %s: `%s: %s` points at a tally that is not in the record" % (tally["id"], key, target))
-        for target in [p.strip() for p in tally["fields"].get("produced", "").split(",") if p.strip()]:
-            if target not in owed_ids and "owed" not in omitted and not meta.get("budget"):
-                say("Mutual %s: `produced: %s` points at a commitment that is not in the record" % (tally["id"], target))
-    for entry in [o for o in owed if o]:
-        if entry["from"] and entry["from"] not in tally_ids and "mutual" not in omitted and not meta.get("budget"):
-            say("Owed %s: `from %s` points at a tally that is not in the record" % (entry["id"], entry["from"]))
+            target = decision["fields"].get(key)
+            if target and target not in decision_ids and not trimmed:
+                say("Mutual %s: `%s: %s` points at a decision that is not in the record" % (decision["id"], key, target))
+        for target in [p.strip() for p in decision["fields"].get("produced", "").split(",") if p.strip()]:
+            if target not in commitment_ids and "owed" not in omitted and not trimmed:
+                say("Mutual %s: `produced: %s` points at a commitment that is not in the record" % (decision["id"], target))
+    for entry in [c for c in commitments if c]:
+        if entry["from"] and entry["from"] not in decision_ids and "mutual" not in omitted and not trimmed:
+            say("Owed %s: `from %s` points at a decision that is not in the record" % (entry["id"], entry["from"]))
 
     for n, item in enumerate(record["sections"].get("Next", []), 1):
         entry = read_next(item)
@@ -342,7 +369,8 @@ def lint(text):
         if entry["suggested"] and not any(s["label"] == "suggested" for s in entry["sources"]):
             say("Next line %d: a suggestion is tagged [suggested DATE], so nobody mistakes it for a fact" % n)
 
-    if meta.get("tier") == "derived" and (quoted or '"' in _body(text)):
+    served = text if not (kept and (record["private"] or record["notes"])) else serve(text)
+    if meta.get("tier") == "derived" and '"' in _body(served):
         say("tier is `derived`, but the record contains quoted text; use tier `quoted` or remove the quotes")
     # A header with every section left out is the floor: it may exceed a budget too small to hold it.
     if isinstance(meta.get("budget"), int) and len(text) > meta["budget"] and record["sections"]:
@@ -353,7 +381,7 @@ def lint(text):
 # ---------------------------------------------------------------- JSON view
 
 def to_json(text):
-    """The JSON view of a record. Lossless for everything the spec defines."""
+    """The JSON view of a record. Holds everything the format defines, and nothing private."""
     record = parse(text)
     meta, sections = record["meta"], record["sections"]
     subject_keys = ("name", "emails", "phones", "handles", "org", "title", "uid")
@@ -373,37 +401,38 @@ def to_json(text):
         return out
     out["who"] = [read_claim(i) for i in sections.get("Who", [])]
     out["history"] = [read_claim(i) for i in sections.get("History", [])]
-    out["owed"] = [o for o in (read_owed(i) for i in sections.get("Owed", [])) if o]
+    out["owed"] = [c for c in (read_commitment(i) for i in sections.get("Owed", [])) if c]
     out["mutual"] = []
-    for tally in (read_tally(i) for i in sections.get("Mutual", [])):
-        if not tally:
+    for decision in (read_decision(i) for i in sections.get("Mutual", [])):
+        if not decision:
             continue
-        fields = tally.pop("fields")
-        tally["why"] = fields.get("why")
-        tally["instead_of"] = [p.strip().rstrip(".") for p in fields.get("instead of", "").split(";") if p.strip()]
+        fields = decision.pop("fields")
+        decision["why"] = fields.get("why")
+        decision["instead_of"] = [p.strip().rstrip(".") for p in fields.get("instead of", "").split(";") if p.strip()]
         for side in ("mine", "theirs"):
-            tally[side] = _evidence(fields[side]) if side in fields else None
-        tally["produced"] = [p.strip() for p in fields.get("produced", "").split(",") if p.strip()]
-        tally["supersedes"] = fields.get("supersedes")
-        tally["superseded_by"] = fields.get("superseded by")
-        tally["half"] = fields.get("half") or half(tally["statement"], tally["date"])
-        out["mutual"].append(tally)
+            decision[side] = _evidence(fields[side]) if side in fields else None
+        decision["produced"] = [p.strip() for p in fields.get("produced", "").split(",") if p.strip()]
+        decision["supersedes"] = fields.get("supersedes")
+        decision["superseded_by"] = fields.get("superseded by")
+        decision["match"] = fields.get("match") or match_code(decision["statement"], decision["date"])
+        out["mutual"].append(decision)
     out["next"] = [n for n in (read_next(i) for i in sections.get("Next", [])) if n]
     return out
 
 
-# ---------------------------------------------------------------- budget
+# ---------------------------------------------------------------- writing
+
+def _meta_line(key, value):
+    if isinstance(value, bool):
+        value = "true" if value else "false"
+    elif isinstance(value, list):
+        value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^\+|^@", v) else v for v in value) + "]"
+    return "%s: %s" % (key, value)
+
 
 def _render(record):
-    meta = record["meta"]
-    lines = ["---"]
-    for key, value in meta.items():
-        if isinstance(value, bool):
-            value = "true" if value else "false"
-        elif isinstance(value, list):
-            value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^\+", v) else v for v in value) + "]"
-        lines.append("%s: %s" % (key, value))
-    lines += ["---", "", "# %s" % record["title"]]
+    """Write a record with the five sections only, in order."""
+    lines = ["---"] + [_meta_line(k, v) for k, v in record["meta"].items()] + ["---", "", "# %s" % record["title"]]
     for note in record["notes"]:
         lines += ["", note]
     for name in SECTIONS:
@@ -417,15 +446,30 @@ def _render(record):
     return "\n".join(lines) + "\n"
 
 
+def serve(text):
+    """What may be handed to a program: the five sections and the defined keys.
+
+    The holder's private sections, their own front-matter keys, and any loose
+    text outside list items are left behind.
+    """
+    record = parse(text)
+    record["meta"] = {k: v for k, v in record["meta"].items() if k in DEFINED_KEYS}
+    if record["meta"].get("known"):
+        record["notes"] = []
+    return _render(record)
+
+
+# ---------------------------------------------------------------- budget
+
 def trim(text, budget):
     """Cut a record to at most `budget` characters, least important first.
 
-    The order is fixed by the spec so two producers trim the same way:
-    history, then what is settled, then the reasons, then background, and only
-    at the very end open commitments and attested tallies. Whatever is dropped
-    whole is named in `omitted`, so a reader can tell "left out" from "nothing".
+    The order is fixed by the spec so two producers trim the same way. Whatever
+    is dropped whole is named in `omitted`, so a reader can tell "left out"
+    from "nothing known". Private content is removed first: trimming is for
+    records about to be handed to a program.
     """
-    record = parse(text)
+    record = parse(serve(text))
     meta, sections = record["meta"], record["sections"]
     meta["budget"] = budget
     omitted = list(meta.get("omitted") or [])
@@ -440,17 +484,17 @@ def trim(text, budget):
             if name.lower() not in omitted:
                 omitted.append(name.lower())
 
-    def tallies():
-        return [(item, read_tally(item)) for item in sections.get("Mutual", [])]
+    def decisions():
+        return [(item, read_decision(item)) for item in sections.get("Mutual", [])]
 
-    def strip_sub(prefixes, statuses=None):
-        for item, tally in tallies():
-            if tally and (statuses is None or tally["status"] in statuses):
+    def strip_sub(prefixes):
+        for item, decision in decisions():
+            if decision:
                 item["sub"] = [s for s in item["sub"] if not s.lower().startswith(prefixes)]
 
     def unquote():
         # Keep the pointer to the evidence, drop the words.
-        for item, _ in tallies():
+        for item, _ in decisions():
             kept = []
             for sub in item["sub"]:
                 key = sub.split(":", 1)[0].strip().lower()
@@ -475,15 +519,15 @@ def trim(text, budget):
 
     steps = [
         lambda: drop_section("History"),
-        lambda: keep("Owed", lambda o: o is None or o["status"] == "open", read_owed),
-        lambda: keep("Mutual", lambda t: t is None or t["status"] != "superseded", read_tally),
+        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),
+        lambda: keep("Mutual", lambda d: d is None or d["status"] != "superseded", read_decision),
         lambda: strip_sub(("instead of",)),
-        lambda: strip_sub(("why", "half")),
+        lambda: strip_sub(("why", "match")),
         lambda: keep("Next", lambda n: n is None or not n["suggested"], read_next),
         lambda: sections.__setitem__("Who", sections["Who"][:1]) if "Who" in sections else None,
         unquote,
-        lambda: keep("Mutual", lambda t: t is None or t["status"] == "attested", read_tally),
-        lambda: keep("Owed", lambda o: o is None or o["confirmed"], read_owed),
+        lambda: keep("Mutual", lambda d: d is None or d["status"] == "attested", read_decision),
+        lambda: keep("Owed", lambda c: c is None or c["confirmed"], read_commitment),
         lambda: drop_section("Who"),
         lambda: drop_section("Next"),
         lambda: drop_section("Mutual"),
@@ -499,71 +543,158 @@ def trim(text, budget):
     return _render(record)
 
 
-# ---------------------------------------------------------------- keeping a record
+# ---------------------------------------------------------------- keeping a file
+
+def _segments(body):
+    """Split body lines into [[heading or None, lines], ...], keeping every line."""
+    segments = [[None, []]]
+    for line in body:
+        if line.startswith("## "):
+            segments.append([line[3:].strip(), []])
+        else:
+            segments[-1][1].append(line)
+    return segments
+
+
+def _items(lines):
+    """Group a section's lines into (first line, [continuation lines]) per list item; other lines stand alone."""
+    out = []
+    for line in lines:
+        if re.match(r"^\s+- ", line) and out and out[-1][0].startswith("- "):
+            out[-1][1].append(line)
+        else:
+            out.append((line, []))
+    return out
+
+
+def _content(lines):
+    """A section's lines without the blank lines that only separate it from the next heading."""
+    lines = list(lines)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
 
 def merge(kept, fresh):
-    """Refresh a kept record with newly produced facts.
+    """Refresh a kept file with newly produced facts, in place.
 
-    A kept record holds two kinds of thing. What the holder wrote or confirmed
-    is theirs: the Who section, confirmed commitments, and every tally. What a
-    program derives is replaceable: the header, History, Next, and unconfirmed
-    commitments. A refresh renews the second kind and never touches the first.
+    The holder's content is never touched: the Who section, confirmed
+    commitments, every decision, private sections, their own front-matter keys,
+    and any loose text. The program's content is replaced: the defined
+    front-matter keys, History, Next, and unconfirmed commitments. Every line
+    that is not replaced comes back exactly as it was written.
     """
-    old, new = parse(kept), parse(fresh)
+    new = parse(fresh)
     if not new["meta"].get("known"):
-        return kept  # the producer no longer recognises the person; keep what the holder has
-    meta, sections = new["meta"], new["sections"]
-    for key in ("budget", "omitted"):
-        meta.pop(key, None)
-    if "uid" in old["meta"] and "uid" not in meta:
-        meta["uid"] = old["meta"]["uid"]
+        return kept  # the producer no longer recognises the person; the holder's file stands
+    parse(kept)  # raises if the kept file is not a record at all
+    front, body = _split(kept)
+    fresh_sections = {name: _content(lines) for name, lines in _segments(_split(fresh)[1]) if name in SECTIONS}
+    segments = _segments(body)
+    by_name = {name: lines for name, lines in segments if name in SECTIONS}
 
-    if old["sections"].get("Who"):
-        sections["Who"] = old["sections"]["Who"]
+    def has_items(name):
+        return any(line.startswith("- ") for line in by_name.get(name, []))
 
-    # Tallies: the holder's stay; a program may only add proposals, never an attested decision.
-    held = list(old["sections"].get("Mutual", []))
-    halves = {half(t["statement"], t["date"]) for t in (read_tally(i) for i in held) if t}
-    t_number = max([int(t["id"][1:]) for t in (read_tally(i) for i in held) if t], default=0)
-    renamed = {}
-    for item in sections.get("Mutual", []):
-        tally = read_tally(item)
-        if tally is None or tally["status"] != "proposed" or half(tally["statement"], tally["date"]) in halves:
+    # --- Mutual: the holder's decisions stay; a program may only add proposals.
+    held = [read_decision({"line": first[2:].strip(), "sub": []}) for first, _ in _items(by_name.get("Mutual", []))
+            if first.startswith("- ")]
+    codes = {match_code(d["statement"], d["date"]) for d in held if d}
+    d_number = max([int(d["id"][1:]) for d in held if d], default=0)
+    renamed, proposals = {}, []
+    for first, rest in _items(fresh_sections.get("Mutual", [])):
+        decision = read_decision({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
+        if decision is None or decision["status"] != "proposed" or match_code(decision["statement"], decision["date"]) in codes:
             continue
-        t_number += 1
-        renamed[tally["id"]] = "T%d" % t_number
-        held.append({"line": re.sub(r"^T\d+", renamed[tally["id"]], item["line"]), "sub": item["sub"]})
-    if held:
-        sections["Mutual"] = held
-    else:
-        sections.pop("Mutual", None)
+        d_number += 1
+        renamed[decision["id"]] = "D%d" % d_number
+        proposals += [re.sub(r"^- D\d+", "- " + renamed[decision["id"]], first)] + rest
 
-    confirmed = [i for i in old["sections"].get("Owed", []) if (read_owed(i) or {"confirmed": True})["confirmed"]]
-    settled = {" ".join(o["text"].lower().split()) for o in (read_owed(i) for i in confirmed) if o}
-    used = [int(o["id"][1:]) for o in (read_owed(i) for i in confirmed) if o]
-    number = max(used, default=0)
+    # --- Owed: the holder's commitments stay; what the program found before is replaced by what it finds now.
+    confirmed_lines, settled, used = [], set(), []
+    for first, rest in _items(by_name.get("Owed", [])):
+        entry = read_commitment({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
+        if entry is not None and not entry["confirmed"]:
+            continue
+        confirmed_lines += [first] + rest
+        if entry is not None:
+            settled.add(" ".join(entry["text"].lower().split()))
+            used.append(int(entry["id"][1:]))
+    c_number = max(used, default=0)
     found = []
-    for item in sections.get("Owed", []):
-        entry = read_owed(item)
+    for first, rest in _items(fresh_sections.get("Owed", [])):
+        entry = read_commitment({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
         if entry is None or entry["confirmed"]:
             continue  # a program does not confirm on the holder's behalf
         if " ".join(entry["text"].lower().split()) in settled:
             continue  # the holder already has this one, in whatever state they left it
-        number += 1
-        line = re.sub(r"^O\d+", "O%d" % number, item["line"])
+        c_number += 1
+        line = re.sub(r"^- C\d+", "- C%d" % c_number, first)
         if entry["from"]:
-            # Point at the tally's new name, or drop the pointer if that tally was not kept.
+            # Point at the decision's new name, or drop the pointer if that decision was not kept.
             target = renamed.get(entry["from"])
-            line = line.replace("from %s" % entry["from"], "from %s" % target) if target else re.sub(r",? ?from T\d+", "", line)
-        found.append({"line": line, "sub": item["sub"]})
-    if confirmed or found:
-        sections["Owed"] = confirmed + found
-    else:
-        sections.pop("Owed", None)
+            line = line.replace("from %s" % entry["from"], "from %s" % target) if target else re.sub(r",? ?from D\d+", "", line)
+        found.append(line)
 
-    if '"' in _body(_render(new)):
-        meta["tier"] = "quoted"
-    return _render(new)
+    replacement = {
+        "Who": by_name["Who"] if has_items("Who") else fresh_sections.get("Who"),
+        "History": fresh_sections.get("History"),
+        "Owed": (_content(confirmed_lines) + found) or None,
+        "Mutual": (_content(by_name.get("Mutual", [])) + proposals) or None,
+        "Next": fresh_sections.get("Next"),
+    }
+
+    out, placed = [], set()
+    for name, lines in segments:
+        if name is None:
+            out.append((None, lines))
+        elif name not in SECTIONS:
+            out.append((name, lines))  # private: exactly as written
+        elif name == "Who" and has_items("Who"):
+            out.append((name, lines))
+            placed.add(name)
+        elif replacement.get(name):
+            out.append((name, _content(replacement[name]) + [""]))
+            placed.add(name)
+        # else: a program-owned section with nothing in it now is removed
+    for name in SECTIONS:
+        if name in placed or not replacement.get(name):
+            continue
+        later = SECTIONS[SECTIONS.index(name) + 1:]
+        position = next((i for i, (n, _) in enumerate(out) if n in later), None)
+        if position is None:
+            last = [i for i, (n, _) in enumerate(out) if n in SECTIONS]
+            # After the last section of the format; with none yet, before the first private section.
+            position = last[-1] + 1 if last else next((i for i, (n, _) in enumerate(out) if n is not None), len(out))
+        if position > 0 and out[position - 1][1] and out[position - 1][1][-1].strip():
+            out[position - 1] = (out[position - 1][0], out[position - 1][1] + [""])
+        out.insert(position, (name, _content(replacement[name]) + [""]))
+
+    body_out = []
+    for name, lines in out:
+        if name is not None:
+            body_out.append("## %s" % name)
+        body_out += lines
+
+    # --- front matter: the program's keys are rewritten in place; the holder's lines are left as typed.
+    fresh_meta = {k: v for k, v in new["meta"].items() if k in PROGRAM_KEYS}
+    front_out, seen = [], set()
+    for line in front:
+        key = line.split(":", 1)[0].strip() if ":" in line else None
+        if key in ("budget", "omitted", "query", "candidates"):
+            continue
+        if key in PROGRAM_KEYS:
+            if key in fresh_meta:
+                front_out.append(_meta_line(key, fresh_meta[key]))
+            seen.add(key)
+        else:
+            front_out.append(line)
+    front_out += [_meta_line(k, v) for k, v in fresh_meta.items() if k not in seen]
+
+    result = "\n".join(["---"] + front_out + ["---"] + body_out)
+    if '"' in _body(serve(result)):
+        result = re.sub(r"(?m)^tier: .*$", "tier: quoted", result, count=1)
+    return result if result.endswith("\n") else result + "\n"
 
 
 # ---------------------------------------------------------------- command line
@@ -574,27 +705,32 @@ def _slurp(path):
 
 
 def main(argv):
-    if len(argv) < 2 or argv[1] not in ("lint", "json", "trim", "merge", "half"):
+    if len(argv) < 2 or argv[1] not in ("lint", "json", "serve", "trim", "merge", "match"):
         print(__doc__.strip(), file=sys.stderr)
         return 2
     command, args = argv[1], argv[2:]
-    if command == "half":
+    if command == "match":
         if len(args) != 2:
-            print('usage: whom.py half "STATEMENT" DATE', file=sys.stderr)
+            print('usage: whom.py match "STATEMENT" DATE', file=sys.stderr)
             return 2
-        print(half(args[0], args[1]))
+        print(match_code(args[0], args[1]))
         return 0
     if command == "lint":
+        kept = "--kept" in args
+        paths = [a for a in args if a != "--kept"]
         failed = False
-        for path in args:
-            problems = lint(_slurp(path))
+        for path in paths:
+            problems = lint(_slurp(path), kept=kept)
             print("%s: %s" % (path, "ok" if not problems else "%d problem(s)" % len(problems)))
             for problem in problems:
                 print("  - " + problem)
             failed = failed or bool(problems)
-        return 1 if failed or not args else 0
+        return 1 if failed or not paths else 0
     if command == "json":
         print(json.dumps(to_json(_slurp(args[0])), indent=2, ensure_ascii=False))
+        return 0
+    if command == "serve":
+        sys.stdout.write(serve(_slurp(args[0])))
         return 0
     if command == "merge":
         if len(args) != 2:

@@ -13,7 +13,7 @@ programs, so the limits are stated here.
 
 ## What a record should not contain
 
-- Message bodies. A quote in a tally is one sentence of evidence, not a
+- Message bodies. A quote in a decision is one sentence of evidence, not a
   transcript. The `derived` tier carries no quoted text at all, and producers
   should default to it.
 - Health, finances, family circumstances, or anything else the person would
@@ -30,16 +30,18 @@ programs, so the limits are stated here.
   emitting, and a consumer should ask for the smallest budget and the
   `derived` tier unless it needs more.
 - The Mutual section is the only part designed to be compared with the other
-  person, and only through the `half`, which reveals nothing unless the other
-  side already holds the same statement.
+  person, and only through the match code, which reveals nothing unless the
+  other side already holds the same statement.
+- A kept file may hold private sections and keys of your own. They are never
+  part of a served record. `whom.py serve` shows what a program would get.
 
 ## Things to know before relying on this
 
 - A written log of agreements can be requested in a legal dispute, and a
-  tally can read like a contract. It is not one, but write statements you
+  decision can read like a contract. It is not one, but write statements you
   would be content to see quoted.
 - In some places, keeping structured records about identifiable people brings
   legal duties, including a person's right to see what is held about them.
   This document is not legal advice.
-- `half` is a short hash of the statement and date. Anyone who can guess the
+- The match code is a short hash of the statement and date. Anyone who can guess the
   statement can compute it. Do not treat it as secret.

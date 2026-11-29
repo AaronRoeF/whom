@@ -18,5 +18,7 @@ purpose: reply to a first email
 - No meetings and no messages on any other channel. [calendar 2026-11-28] [texts 2026-11-28]
 
 ## Owed
-- O1 They owe: A reply to the question I sent back. (open, unconfirmed) [mail 2026-11-28]
-- O2 I owe: Send the venue floor plan. (open, unconfirmed) [mail 2026-11-28]
+- C1 I owe: Send the venue floor plan. (open, unconfirmed) [mail 2026-11-28]
+
+## Next
+- Suggested: follow up; my question of 2026-11-28 has no reply yet. [suggested 2026-11-28]

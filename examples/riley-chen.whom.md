@@ -23,17 +23,17 @@ title: Sponsorship Lead
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
 
 ## Owed
-- O1 I owe: Return the signed order form. (open, from T1) [mail 2026-11-17]
-- O2 They owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from T1) [meeting-notes 2026-11-16]
+- C1 I owe: Return the signed order form. (open, from D1) [mail 2026-11-17]
+- C2 They owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from D1) [meeting-notes 2026-11-16]
 
 ## Mutual
-- T1 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
+- D1 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
   - why: The keynote slot only comes with gold, and finance raised our events budget in November.
   - instead of: staying at silver; skipping the summit this year.
   - mine: "Agreed. Gold it is." [mail 2026-11-17]
   - theirs: "Confirming gold at 40k for 2027." [mail 2026-11-16]
-  - produced: O1, O2
-  - half: 58b7c20d01c4d190
+  - produced: C1, C2
+  - match: 58b7c20d01c4d190
 
 ## Next
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
