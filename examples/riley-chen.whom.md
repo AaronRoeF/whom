@@ -21,6 +21,7 @@ title: Sponsorship Lead
 ## History
 - First contact 2024-10-12, by email. [mail 2024-10-12]
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
+- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 
 ## Owed
 - C1 I owe: Return the signed order form. (open, from D1) [mail 2026-11-17]
@@ -34,6 +35,3 @@ title: Sponsorship Lead
   - theirs: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - produced: C1, C2
   - match: 58b7c20d01c4d190
-
-## Next
-- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]

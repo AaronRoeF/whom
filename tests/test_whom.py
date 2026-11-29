@@ -72,10 +72,13 @@ class JsonView(unittest.TestCase):
         self.assertEqual(decisions["D3"]["status"], "proposed")
         self.assertIsNone(decisions["D3"]["theirs"])
 
-    def test_next_separates_what_is_scheduled_from_what_is_suggested(self):
-        scheduled, suggested = self.view["next"]
-        self.assertEqual((scheduled["date"], scheduled["time"], scheduled["suggested"]), ("2026-12-03", "10:00", False))
-        self.assertTrue(suggested["suggested"])
+    def test_history_holds_plain_claims_and_dated_entries(self):
+        first, scheduled = self.view["history"][0], self.view["history"][-1]
+        self.assertEqual((first["date"], first["time"], first["text"]), (None, None, "First contact 2024-10-12, by email."))
+        self.assertEqual((scheduled["date"], scheduled["time"], scheduled["text"]),
+                         ("2026-12-03", "10:00", "Contract review call."))
+        self.assertGreater(scheduled["date"], self.view["as_of"])  # later than the record: upcoming
+        self.assertNotIn("next", self.view)
 
     def test_unknown_and_ambiguous_are_answers(self):
         unknown = whom.to_json(read("unknown.whom.md"))
@@ -132,9 +135,9 @@ class Rules(unittest.TestCase):
         found = self.problems("  - produced: C1, C2\n", "  - produced: C1, C9\n")
         self.assertTrue(any("C9" in p for p in found), found)
 
-    def test_a_suggestion_is_labelled_as_one(self):
-        found = self.problems("[suggested 2026-11-28]", "[calendar 2026-11-28]")
-        self.assertTrue(any("suggestion" in p for p in found), found)
+    def test_there_is_no_fifth_section(self):
+        found = whom.lint(FULL + "\n## Next\n- 2026-12-10 15:00: Follow-up call. [calendar 2026-11-28]\n")
+        self.assertTrue(any("`## Next` is not one of Who, History, Owed, Mutual" in p for p in found), found)
 
     def test_sections_are_fixed_and_ordered(self):
         self.assertTrue(any("`## Timeline` is not one of" in p for p in self.problems("## History", "## Timeline")))
@@ -165,12 +168,13 @@ class Budget(unittest.TestCase):
     def test_a_generous_budget_changes_nothing_but_the_header(self):
         cut = whom.to_json(whom.trim(FULL, 5000))
         full = whom.to_json(FULL)
-        for key in ("who", "history", "owed", "mutual", "next"):
+        for key in ("who", "history", "owed", "mutual"):
             self.assertEqual(cut[key], full[key])
 
     def test_what_goes_first_and_what_stays_longest(self):
         mid = whom.to_json(whom.trim(FULL, 1400))
-        self.assertIn("history", mid["omitted"])
+        self.assertEqual(len(whom.to_json(FULL)["history"]), 5)
+        self.assertEqual([h["date"] for h in mid["history"]], ["2026-12-03"])  # only what is scheduled is left
         self.assertEqual([o["id"] for o in mid["owed"]], ["C1", "C2"])  # the finished one is gone
         self.assertNotIn("D1", [t["id"] for t in mid["mutual"]])  # so is the superseded decision
         small = whom.to_json(whom.trim(FULL, 600))
@@ -180,12 +184,12 @@ class Budget(unittest.TestCase):
 
     def test_left_out_is_distinguishable_from_nothing_there(self):
         cut = whom.parse(whom.trim(FULL, 600))
-        self.assertEqual(sorted(cut["meta"]["omitted"]), ["history", "mutual", "next", "who"])
+        self.assertEqual(sorted(cut["meta"]["omitted"]), ["history", "mutual", "who"])
 
     def test_the_floor_still_says_who_it_is_about(self):
         floor = whom.to_json(whom.trim(FULL, 10))
         self.assertEqual(floor["subject"], {"name": "Dana Okafor"})
-        self.assertEqual(sorted(floor["omitted"]), ["history", "mutual", "next", "owed", "who"])
+        self.assertEqual(sorted(floor["omitted"]), ["history", "mutual", "owed", "who"])
 
 
 class MatchCode(unittest.TestCase):
@@ -242,8 +246,9 @@ class Unconfirmed(unittest.TestCase):
     def test_a_program_found_it_and_the_holder_has_not_confirmed(self):
         view = whom.to_json(self.text)
         self.assertEqual([(o["owes"], o["confirmed"]) for o in view["owed"]], [("me", False)])
-        # The unanswered question is not something they committed to; it is a suggestion to follow up.
-        self.assertEqual([n["suggested"] for n in view["next"]], [True])
+        # The unanswered question is not something they committed to. It is a fact in History.
+        self.assertIn("My question of 2026-11-28 has no reply yet.", [h["text"] for h in view["history"]])
+        self.assertEqual([o["text"] for o in view["owed"]], ["Send the venue floor plan."])
         self.assertEqual(view["identity"], "probable")
         self.assertEqual(view["who"], [])
         self.assertTrue(all(o["confirmed"] for o in whom.to_json(FULL)["owed"]))
@@ -280,13 +285,11 @@ title: VP Partnerships
 
 ## History
 - Last contact 2026-12-03, a call. [calendar 2026-12-03]
+- 2026-12-10 15:00: Follow-up call. [calendar 2026-12-05]
 
 ## Owed
 - C1 They owe: Send the revised contract. (open, unconfirmed) [mail 2026-12-04]
 - C2 I owe: send the sponsor deck and the gold-tier terms. (open, unconfirmed) [mail 2026-11-16]
-
-## Next
-- 2026-12-10 15:00: Follow-up call. [calendar 2026-12-05]
 """
 
     def setUp(self):
@@ -301,8 +304,8 @@ title: VP Partnerships
         self.assertEqual(self.merged["as_of"], "2026-12-05")
         self.assertEqual(self.merged["subject"]["title"], "VP Partnerships")
         self.assertEqual(len(self.merged["subject"]["emails"]), 2)
-        self.assertEqual([h["text"] for h in self.merged["history"]], ["Last contact 2026-12-03, a call."])
-        self.assertEqual(self.merged["next"][0]["date"], "2026-12-10")
+        self.assertEqual([h["text"] for h in self.merged["history"]], ["Last contact 2026-12-03, a call.", "Follow-up call."])
+        self.assertEqual(self.merged["history"][1]["date"], "2026-12-10")
 
     def test_what_the_holder_wrote_is_untouched(self):
         self.assertEqual(self.merged["who"], self.kept["who"])
@@ -324,7 +327,8 @@ title: VP Partnerships
         self.assertNotIn("Send the revised contract.", [o["text"] for o in merged["owed"]])
 
     def test_a_program_may_propose_a_decision_but_never_attest_one(self):
-        fresh = self.FRESH.replace("## Next", """## Mutual
+        fresh = (self.FRESH + """
+## Mutual
 - D1 proposed 2026-12-04: Dana speaks on the opening panel.
   - theirs: [mail 2026-12-04]
 - D2 attested 2026-12-04: Acme adds a booth for $5,000.
@@ -332,8 +336,7 @@ title: VP Partnerships
   - theirs: [mail 2026-12-04]
 - D3 proposed 2026-11-20: Dana joins the summit programme committee.
   - mine: [meeting-notes 2026-11-20]
-
-## Next""").replace("(open, unconfirmed) [mail 2026-12-04]", "(open, unconfirmed, from D1) [mail 2026-12-04]")
+""").replace("(open, unconfirmed) [mail 2026-12-04]", "(open, unconfirmed, from D1) [mail 2026-12-04]")
         text = whom.merge(FULL, fresh)
         self.assertEqual(whom.lint(text), [])
         merged = whom.to_json(text)
@@ -352,7 +355,7 @@ title: VP Partnerships
 
 
 class KeptFile(unittest.TestCase):
-    """One file per person: the format's five sections plus whatever the holder keeps beside them."""
+    """One file per person: the format's four sections plus whatever the holder keeps beside them."""
 
     def setUp(self):
         self.kept = read("dana-okafor.kept.whom.md")
@@ -394,7 +397,7 @@ class KeptFile(unittest.TestCase):
                 self.assertIn(line, after, line)
         # Private sections keep their place and their text.
         self.assertIn("## Call log\n2026-11-20: Dana raised the programme committee. I said I'd think about it.", merged)
-        self.assertLess(merged.index("## Next"), merged.index("## Call log"))
+        self.assertLess(merged.index("## Mutual"), merged.index("## Call log"))
         self.assertIn("relationship: customer\nmet: 2024-10-12\ntags: [sponsor, summit-2027]", merged)
         # The program's parts are new.
         self.assertIn("as_of: 2026-12-05", merged)
@@ -435,7 +438,7 @@ Met at the fall meetup. Sponsor lead.
         merged = whom.merge(notes_only, Keeping.FRESH)
         self.assertEqual(whom.lint(merged, kept=True), [])
         order = [line[3:] for line in merged.split("\n") if line.startswith("## ")]
-        self.assertEqual(order, ["Who", "History", "Owed", "Next", "Context", "Interactions"])
+        self.assertEqual(order, ["Who", "History", "Owed", "Context", "Interactions"])
         self.assertIn("## Context\nMet at the fall meetup. Sponsor lead.\n\n## Interactions\n- 2026-11-20 call about the committee\n", merged)
         self.assertIn("status: active", merged)
         # Who was empty, so the program may fill it once.

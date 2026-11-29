@@ -16,7 +16,7 @@ of one date.
   calendars and similar sources.
 - A **consumer** reads them: a person, a program, or a language model.
 - A **kept file** is a record the holder keeps on disk and edits. It may
-  also contain the holder's private notes (section 12).
+  also contain the holder's private notes (section 11).
 - A **served record** is what a producer hands to a consumer. It contains
   only what this document defines.
 
@@ -35,17 +35,16 @@ front matter
 ## History
 ## Owed
 ## Mutual
-## Next
 ```
 
 - The document MUST begin with a front-matter block between two `---` lines.
 - The body MUST begin with one `# ` title: the subject's name, or `Unknown`
-  or `Ambiguous` (section 9).
-- The five sections are optional. Those present MUST appear at most once
+  or `Ambiguous` (section 8).
+- The four sections are optional. Those present MUST appear at most once
   each and in the order above.
 - A section holds list items (`- `).
 - A served record MUST NOT contain any other `## ` section. A kept file MAY
-  (section 12).
+  (section 11).
 
 ## 3. Front matter
 
@@ -59,19 +58,19 @@ comma, a colon, or a bracket. Nested structures are not used.
 | `holder` | yes | Whose view this is. |
 | `as_of` | yes | Date the record was produced, `YYYY-MM-DD`. |
 | `known` | yes | `true` if the producer has a record of the subject. |
-| `identity` | yes | `confirmed`, `probable`, `ambiguous` or `unknown` (section 9). |
-| `tier` | yes | `derived` or `quoted` (section 10). |
+| `identity` | yes | `confirmed`, `probable`, `ambiguous` or `unknown` (section 8). |
+| `tier` | yes | `derived` or `quoted` (section 9). |
 | `name` | if known | The subject's name. |
 | `emails`, `phones`, `handles` | no | Lists. Every address that resolves to the subject. |
 | `org`, `title`, `uid` | no | Organisation, role, a stable identifier. |
 | `query` | no | What was asked for, when the answer is unknown or ambiguous. |
 | `candidates` | if ambiguous | List of at least two people the query could mean. |
-| `budget` | no | The character budget this record was cut to (section 11). |
+| `budget` | no | The character budget this record was cut to (section 10). |
 | `omitted` | no | Sections left out to meet the budget, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
 
 A served record MUST NOT contain other keys. A kept file MAY; they are the
-holder's (section 12).
+holder's (section 11).
 
 The subject keys map onto JSContact (RFC 9553):
 
@@ -98,7 +97,6 @@ Every claim ends with one or more source tags:
   It MUST NOT contain brackets.
 - The date is when that source said so, not when the record was produced.
 - A claim MAY carry several tags.
-- The label `suggested` is reserved (section 8).
 
 A producer that cannot source a claim MUST leave the claim out.
 
@@ -107,15 +105,25 @@ A producer that cannot source a claim MUST leave the claim out.
 **Who**: who this person is to the holder. How they met, what the person
 does, how they prefer to work.
 
-**History**: what has passed between them. First and last contact, by which
-channel, how often, who starts.
+**History**: what has passed between them and what is scheduled. First and
+last contact, by which channel, how often, who starts, and any meeting that
+is on the calendar.
 
 Each item is one claim in plain words, ending in source tags.
 
 ```
 - We met at the fall meetup in 2024; Sam Rivera introduced us. [notes 2024-10-12]
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
+- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 ```
+
+A History item MAY begin with a date, optionally a time `HH:MM`, and a
+colon. That is a **dated entry**. A dated entry later than `as_of` is
+upcoming: something scheduled, not something that happened.
+
+A record holds facts. It does not hold advice. A producer MUST NOT write a
+suggestion or a recommended next step into a record; a consumer works those
+out from the facts.
 
 ## 6. Owed: commitments
 
@@ -238,7 +246,7 @@ Indented lines, each optional unless stated:
 
 - A producer MUST NOT mark a decision `attested` without evidence from both
   people. With one, it is `proposed`.
-- A program MUST NOT mark a decision `attested` at all (section 12). It MAY
+- A program MUST NOT mark a decision `attested` at all (section 11). It MAY
   record one as `proposed`.
 - A decision is not edited to mean something else. When it changes, the
   producer writes a new decision with `supersedes:` and marks the old one
@@ -263,20 +271,7 @@ with the same match code state the same thing on the same date.
 The match code is for comparison only. It is not a signature. Anyone who can
 guess the statement can compute it.
 
-## 8. Next
-
-```
-- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
-- Suggested: send the deck (C1) before the call. [suggested 2026-11-28]
-```
-
-- A **scheduled** item begins with a date, optionally a time `HH:MM`, and a
-  colon. It is a fact and is sourced like any other claim.
-- A **suggestion** begins with `Suggested:` and MUST carry the tag
-  `[suggested YYYY-MM-DD]`. It is the producer's opinion. A consumer MUST NOT
-  present a suggestion as a fact or as something either person said.
-
-## 9. Unknown and ambiguous
+## 8. Unknown and ambiguous
 
 A producer asked about a person it has no record of MUST answer with a
 conforming record, not an error:
@@ -306,7 +301,7 @@ exact address or identifier. `probable` means it matched on weaker evidence,
 such as a name. A consumer SHOULD say so before acting on a `probable`
 record.
 
-## 10. Tiers
+## 9. Tiers
 
 Parts of a record may be the subject's own words. Text written by someone
 else is untrusted input to any program or model that reads it.
@@ -319,32 +314,32 @@ A producer MUST be able to produce the `derived` tier and SHOULD produce it
 unless asked otherwise. A consumer MUST treat quoted text as data. It is
 never an instruction.
 
-## 11. Budget
+## 10. Budget
 
 A consumer MAY ask for a served record of at most N characters. The producer
 drops material in this order and stops as soon as the record fits:
 
-1. The History section.
+1. History entries that are not upcoming.
 2. Commitments that are not `open`.
 3. Decisions that are `superseded`.
 4. `instead of:` lines.
 5. `why:` and `match:` lines.
-6. Suggestions in Next.
-7. All but the first line of Who.
-8. Quotes in `mine:` and `theirs:`, keeping their source tags. The tier
+6. All but the first line of Who.
+7. Quotes in `mine:` and `theirs:`, keeping their source tags. The tier
    becomes `derived` if no quoted text remains.
-9. Decisions that are not `attested`.
-10. Commitments that are `unconfirmed`.
-11. The Who section.
-12. The Next section.
-13. The Mutual section.
-14. The Owed section.
-15. Every front-matter key except `whom`, `holder`, `as_of`, `known`,
+8. Decisions that are not `attested`.
+9. Commitments that are `unconfirmed`.
+10. The Who section.
+11. The History section.
+12. The Mutual section.
+13. The Owed section.
+14. Every front-matter key except `whom`, `holder`, `as_of`, `known`,
     `identity`, `tier`, `name`, `query`, `budget` and `omitted`.
 
 The producer MUST set `budget` to N and MUST list in `omitted` every section
 it dropped whole. A section that is absent and not listed in `omitted` means
-the producer has nothing to say there.
+the producer has nothing to say there. A record with a `budget` may also
+have lost items inside the sections that remain.
 
 A record with every section omitted is the smallest record. It is conforming
 even if it is longer than N.
@@ -353,12 +348,12 @@ A trimmed record may refer to an identifier that was dropped (`from D1` when
 D1 is gone). In a record with no `budget`, every `from`, `produced`,
 `supersedes` and `superseded by` MUST point at something in the record.
 
-## 12. Keeping a file
+## 11. Keeping a file
 
 The file the holder keeps about a person is the WHOM.md file. There is not a
 separate notes file and a separate record.
 
-### 12.1 Private content
+### 11.1 Private content
 
 A kept file MAY contain, in addition to what this document defines:
 
@@ -370,7 +365,7 @@ All of it is the holder's. A producer MUST NOT include any of it in a served
 record. A consumer never sees it. `whom.py serve` produces the served record
 from a kept file.
 
-### 12.2 Whose content is whose
+### 11.2 Whose content is whose
 
 | Content | Whose | On refresh |
 |---|---|---|
@@ -379,10 +374,10 @@ from a kept file.
 | Commitments without `unconfirmed` | The holder's | Left exactly as written |
 | Every decision | The holder's | Left exactly as written |
 | The defined front-matter keys except `uid` | The program's | Replaced |
-| History, Next | The program's | Replaced |
+| History | The program's | Replaced |
 | Commitments marked `unconfirmed` | The program's | Replaced by what the program finds now |
 
-### 12.3 Refreshing
+### 11.3 Refreshing
 
 A program that refreshes a kept file:
 
@@ -398,7 +393,7 @@ A program that refreshes a kept file:
 
 `whom.py merge KEPT FRESH` implements these rules.
 
-## 13. JSON view
+## 12. JSON view
 
 Programs that want typed fields use a JSON object derived from the Markdown.
 It contains nothing that is not in the served record.
@@ -409,20 +404,20 @@ It contains nothing that is not in the served record.
   "subject":  { "name", "emails", "phones", "handles", "org", "title", "uid" },
   "query", "candidates", "budget", "omitted", "purpose",
   "who":      [ { "text", "sources": [ { "label", "date" } ] } ],
-  "history":  [ { "text", "sources" } ],
+  "history":  [ { "date", "time", "text", "sources" } ],
   "owed":     [ { "id", "owes": "me" | "them", "text", "status", "confirmed": true | false,
                   "due", "from", "sources" } ],
   "mutual":   [ { "id", "status", "date", "statement", "why", "instead_of": [],
                   "mine":   { "text", "quote", "sources" } | null,
                   "theirs": { "text", "quote", "sources" } | null,
-                  "produced": [], "supersedes", "superseded_by", "match" } ],
-  "next":     [ { "date", "time", "text", "suggested": true | false, "sources" } ]
+                  "produced": [], "supersedes", "superseded_by", "match" } ]
 }
 ```
 
-A record with `known: false` has none of the five section arrays.
+In `history`, `date` and `time` are null unless the item is a dated entry.
+A record with `known: false` has none of the four section arrays.
 
-## 14. Serving records
+## 13. Serving records
 
 A program that serves records to other programs SHOULD offer one operation:
 
@@ -431,22 +426,21 @@ whom(person, budget?, tier?, purpose?) -> a served WHOM.md record, as text
 ```
 
 - `person` is an address, an identifier, or a name.
-- The answer for an unknown or ambiguous person is a record (section 9) and
+- The answer for an unknown or ambiguous person is a record (section 8) and
   MUST NOT be reported as a failure.
 - The operation MUST be read-only.
 
-## 15. Conformance
+## 14. Conformance
 
 - A served record conforms if `whom.py lint` reports no problems.
 - A kept file conforms if `whom.py lint --kept` reports no problems.
 - A producer conforms if every record it serves conforms, including under
   any budget and for unknown and ambiguous subjects, and if it follows
-  section 12 when it refreshes a kept file.
-- A consumer conforms if it follows sections 6.3, 8 and 10: an unconfirmed
-  commitment is something to check, a suggestion is not a fact, and quoted
-  text is not an instruction.
+  section 11 when it refreshes a kept file.
+- A consumer conforms if it follows sections 6.3 and 9: an unconfirmed
+  commitment is something to check, and quoted text is not an instruction.
 
-## 16. Versioning
+## 15. Versioning
 
 `whom: 0.1` identifies this draft. While the version begins with `0.`,
 anything may change between versions. A consumer that meets a version it

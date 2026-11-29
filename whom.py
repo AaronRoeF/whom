@@ -17,7 +17,7 @@ import re
 import sys
 
 VERSION = "0.1"
-SECTIONS = ["Who", "History", "Owed", "Mutual", "Next"]
+SECTIONS = ["Who", "History", "Owed", "Mutual"]
 IDENTITY = {"confirmed", "probable", "ambiguous", "unknown"}
 TIERS = {"derived", "quoted"}
 COMMITMENT_STATUS = {"open", "done", "dropped"}
@@ -37,7 +37,7 @@ TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
 TAGS_AT_END = re.compile(r"((?:\s*\[[^\[\]]+\])+)\s*$")
 COMMITMENT = re.compile(r"^(C\d+) (I owe|They owe): (.+?) \(([^()]*)\)$")
 DECISION = re.compile(r"^(D\d+) (\w+) (%s): (.+)$" % DATE)
-SCHEDULED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
+DATED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
 QUOTE = re.compile(r'"([^"]*)"')
 
 
@@ -130,7 +130,7 @@ def _split_sources(text):
 def parse(text):
     """Parse a record into a plain dict. Raises WhomError if it has no usable shape.
 
-    `sections` holds the five sections the format defines. Any other `## `
+    `sections` holds the four sections the format defines. Any other `## `
     section is the holder's private notes: its name is listed in `private`
     and its content is not interpreted.
     """
@@ -207,14 +207,13 @@ def read_decision(item):
     return out
 
 
-def read_next(item):
+def read_entry(item):
+    """A History item: a claim, which may begin with a date (`2026-12-03 10:00: Contract review call.`)."""
     text, sources = _split_sources(item["line"])
-    if text.startswith("Suggested:"):
-        return {"suggested": True, "date": None, "time": None, "text": text[len("Suggested:"):].strip(), "sources": sources}
-    match = SCHEDULED.match(text)
+    match = DATED.match(text)
     if match:
-        return {"suggested": False, "date": match.group(1), "time": match.group(2), "text": match.group(3), "sources": sources}
-    return None
+        return {"date": match.group(1), "time": match.group(2), "text": match.group(3), "sources": sources}
+    return {"date": None, "time": None, "text": text, "sources": sources}
 
 
 def _evidence(value):
@@ -235,7 +234,7 @@ def match_code(statement, date):
 def lint(text, kept=False):
     """Return a list of problems. An empty list means the record conforms.
 
-    A record handed to a program has only the five sections. A kept file
+    A record handed to a program has only the four sections. A kept file
     (`kept=True`) may also hold the holder's private sections.
     """
     try:
@@ -360,15 +359,6 @@ def lint(text, kept=False):
         if entry["from"] and entry["from"] not in decision_ids and "mutual" not in omitted and not trimmed:
             say("Owed %s: `from %s` points at a decision that is not in the record" % (entry["id"], entry["from"]))
 
-    for n, item in enumerate(record["sections"].get("Next", []), 1):
-        entry = read_next(item)
-        if entry is None:
-            say("Next line %d: expected `2026-12-03: what. [source date]` or `Suggested: what. [suggested date]`" % n)
-            continue
-        need_sources("Next line %d" % n, entry["sources"])
-        if entry["suggested"] and not any(s["label"] == "suggested" for s in entry["sources"]):
-            say("Next line %d: a suggestion is tagged [suggested DATE], so nobody mistakes it for a fact" % n)
-
     served = text if not (kept and (record["private"] or record["notes"])) else serve(text)
     if meta.get("tier") == "derived" and '"' in _body(served):
         say("tier is `derived`, but the record contains quoted text; use tier `quoted` or remove the quotes")
@@ -400,7 +390,7 @@ def to_json(text):
     if not meta.get("known"):
         return out
     out["who"] = [read_claim(i) for i in sections.get("Who", [])]
-    out["history"] = [read_claim(i) for i in sections.get("History", [])]
+    out["history"] = [read_entry(i) for i in sections.get("History", [])]
     out["owed"] = [c for c in (read_commitment(i) for i in sections.get("Owed", [])) if c]
     out["mutual"] = []
     for decision in (read_decision(i) for i in sections.get("Mutual", [])):
@@ -416,7 +406,6 @@ def to_json(text):
         decision["superseded_by"] = fields.get("superseded by")
         decision["match"] = fields.get("match") or match_code(decision["statement"], decision["date"])
         out["mutual"].append(decision)
-    out["next"] = [n for n in (read_next(i) for i in sections.get("Next", [])) if n]
     return out
 
 
@@ -431,7 +420,7 @@ def _meta_line(key, value):
 
 
 def _render(record):
-    """Write a record with the five sections only, in order."""
+    """Write a record with the four sections only, in order."""
     lines = ["---"] + [_meta_line(k, v) for k, v in record["meta"].items()] + ["---", "", "# %s" % record["title"]]
     for note in record["notes"]:
         lines += ["", note]
@@ -447,7 +436,7 @@ def _render(record):
 
 
 def serve(text):
-    """What may be handed to a program: the five sections and the defined keys.
+    """What may be handed to a program: the four sections and the defined keys.
 
     The holder's private sections, their own front-matter keys, and any loose
     text outside list items are left behind.
@@ -511,6 +500,13 @@ def trim(text, budget):
         for key in [k for k in meta if k not in HEADER_FLOOR]:
             del meta[key]
 
+    as_of = str(meta.get("as_of") or "")
+
+    def upcoming(item):
+        # A dated History entry later than the record's own date: something scheduled.
+        entry = read_entry(item)
+        return bool(entry["date"]) and entry["date"] > as_of
+
     def keep(name, predicate, reader):
         if name in sections:
             sections[name] = [i for i in sections[name] if predicate(reader(i))]
@@ -518,18 +514,17 @@ def trim(text, budget):
                 drop_section(name)
 
     steps = [
-        lambda: drop_section("History"),
+        lambda: keep("History", upcoming, lambda item: item),
         lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),
         lambda: keep("Mutual", lambda d: d is None or d["status"] != "superseded", read_decision),
         lambda: strip_sub(("instead of",)),
         lambda: strip_sub(("why", "match")),
-        lambda: keep("Next", lambda n: n is None or not n["suggested"], read_next),
         lambda: sections.__setitem__("Who", sections["Who"][:1]) if "Who" in sections else None,
         unquote,
         lambda: keep("Mutual", lambda d: d is None or d["status"] == "attested", read_decision),
         lambda: keep("Owed", lambda c: c is None or c["confirmed"], read_commitment),
         lambda: drop_section("Who"),
-        lambda: drop_section("Next"),
+        lambda: drop_section("History"),
         lambda: drop_section("Mutual"),
         lambda: drop_section("Owed"),
         shrink_header,
@@ -581,7 +576,7 @@ def merge(kept, fresh):
     The holder's content is never touched: the Who section, confirmed
     commitments, every decision, private sections, their own front-matter keys,
     and any loose text. The program's content is replaced: the defined
-    front-matter keys, History, Next, and unconfirmed commitments. Every line
+    front-matter keys, History, and unconfirmed commitments. Every line
     that is not replaced comes back exactly as it was written.
     """
     new = parse(fresh)
@@ -641,7 +636,6 @@ def merge(kept, fresh):
         "History": fresh_sections.get("History"),
         "Owed": (_content(confirmed_lines) + found) or None,
         "Mutual": (_content(by_name.get("Mutual", [])) + proposals) or None,
-        "Next": fresh_sections.get("Next"),
     }
 
     out, placed = [], set()

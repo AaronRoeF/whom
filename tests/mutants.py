@@ -43,10 +43,10 @@ MUTANTS = {
          'record["meta"] = dict(record["meta"])'),
     12: ('            if name.lower() not in omitted:\n                omitted.append(name.lower())',
          '            pass'),
-    13: ('        lambda: drop_section("History"),\n'
+    13: ('        lambda: keep("History", upcoming, lambda item: item),\n'
          '        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),',
          '        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),\n'
-         '        lambda: drop_section("History"),'),
+         '        lambda: keep("History", upcoming, lambda item: item),'),
     14: ('    for key in ("query", "candidates", "budget", "omitted", "purpose"):',
          '    out["everything"] = dict(meta)\n    for key in ("query", "candidates", "budget", "omitted", "purpose"):'),
 }

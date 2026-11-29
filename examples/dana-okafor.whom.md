@@ -24,6 +24,7 @@ title: Head of Partnerships
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
 - 41 emails and 6 meetings since 2024; she starts about half of the threads. [mail 2026-11-28] [calendar 2026-11-28]
 - Went quiet from May to August 2026 while Acme reorganised. [mail 2026-08-30]
+- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 
 ## Owed
 - C1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from D2) [meeting-notes 2026-11-16]
@@ -46,7 +47,3 @@ title: Head of Partnerships
 - D3 proposed 2026-11-20: Dana joins the summit programme committee.
   - why: She offered on the call; nothing in writing from either side yet.
   - mine: Raised it on the call. [meeting-notes 2026-11-20]
-
-## Next
-- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
-- Suggested: send the deck (C1) before the call. [suggested 2026-11-28]

@@ -16,8 +16,10 @@
   a commitment and a decision, with examples. It does not say how a program
   should detect one in mail or a transcript. Detection will make mistakes,
   which is why anything a program finds is marked `unconfirmed`.
-- **English keywords.** `I owe`, `They owe`, `Suggested`, and the section
-  names are fixed English strings.
+- **English keywords.** `I owe`, `They owe` and the section names are fixed
+  English strings.
+- **No advice.** A record states facts. It does not suggest a next step;
+  that is left to whoever reads it.
 - **Budgets are in characters, not tokens.** Characters are countable without
   knowing which model will read the record.
 - **The front matter is a small subset of YAML**: flat keys, scalars and

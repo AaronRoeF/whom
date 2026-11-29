@@ -24,6 +24,7 @@ Sponsor contact. Keep her copied on anything about the keynote.
 
 ## History
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
+- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 
 ## Owed
 - C1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from D1) [meeting-notes 2026-11-16]
@@ -34,9 +35,6 @@ Sponsor contact. Keep her copied on anything about the keynote.
   - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - theirs: "Agreed. Gold it is." [mail 2026-11-17]
   - produced: C1
-
-## Next
-- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 
 ## Call log
 2026-11-20: Dana raised the programme committee. I said I'd think about it.

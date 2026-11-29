@@ -23,6 +23,7 @@ handles: ["@samrivera"]
 - Last contact 2026-11-23, by text. [texts 2026-11-23]
 - We talk most weeks; I start slightly fewer than half the conversations. [texts 2026-11-28]
 - Longest gap was six weeks in spring 2026, while Sam was moving. [texts 2026-05-12]
+- 2026-12-14: Sam's birthday. [contacts 2026-11-28]
 
 ## Owed
 - C1 I owe: Return the tent and both sleeping mats. (open) [texts 2026-09-14]
@@ -37,7 +38,3 @@ handles: ["@samrivera"]
   - theirs: [texts 2026-11-23]
 - D2 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
   - mine: [texts 2026-11-23]
-
-## Next
-- 2026-12-14: Sam's birthday. [contacts 2026-11-28]
-- Suggested: ask whether the ferry split (D2) works for Sam, so it stops being a proposal. [suggested 2026-11-28]

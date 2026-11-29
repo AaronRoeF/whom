@@ -1,61 +1,65 @@
 # WHOM.md
 
-**Ask your assistant what you promised someone, or what the two of you
-agreed. It re-reads your inbox and guesses.**
+**Who is this person to me?** WHOM.md is a file format that answers that
+question for one person, in one Markdown file.
 
-WHOM.md replaces the guess with one small file per person: what you
-promised, what they promised, what you both decided, and what is next. Every
-line has a source and a date.
+The name is the four sections:
 
-The file is a distillation of one relationship. It is built from your mail,
-calendar, messages, notes and CRM, once, and refreshed as things change. No
-tool has to rebuild the picture on every request.
+| | Section | Holds |
+|---|---|---|
+| **W** | Who | Who this person is to you |
+| **H** | History | What has passed between you, and what is scheduled |
+| **O** | Owed | What each of you said you would do |
+| **M** | Mutual | What you both decided, and why |
 
-It is not a contacts manager. A contact card holds a name and a number. A
-WHOM.md file holds where the two of you stand.
+A WHOM.md file is a distillation of many channels. A program builds it from
+the places where the relationship happens (mail, calendar, messages, meeting
+notes, a CRM) and refreshes it as they change.
+
+It does not replace your contacts. A contact card stores how to reach
+someone. A WHOM.md file records what has happened between you, across every
+channel, with a source and a date on each line.
 
 ```
- mail  calendar  messages  notes  CRM
-    \      |        |        |     /
-     +-----+----+---+--------+----+
-                |
-                v  distilled once
-       dana-okafor.whom.md
-                |
-     +----------+-----------+
-     v          v           v
-    you    mail client   assistant
+ Gmail   Calendar   iMessage   Contacts
+    \       |          |          /
+     +------+-----+----+---------+
+                  |
+              exo-mesh        an example producer
+                  |           resolves every address and
+                  |           number to one person, then
+                  v           writes and refreshes the file
+        dana-okafor.whom.md
+                  |
+     +------------+------------+
+     v            v            v
+    you      mail client     agent
 ```
+
+[exo-mesh](https://github.com/AaronRoeF/exo-mesh) is one producer: a local
+tool that resolves mail, calendar, iMessage and contacts into one record per
+person. Its WHOM.md output is in progress. Any program can write or read the
+format.
 
 > **Status: draft 0.1.** A proposal with a reference reader and tests. No
 > independent implementations yet. Expect changes.
 
-## What this solves
+## Why use it
 
-- **Scattered history.** Mail, calendar, messages, notes and CRM become one
-  file that every tool reads.
-- **Rebuilt on every request.** The picture is built once. You stop paying
-  for it each time, and the answer stops changing from run to run.
-- **Forgotten promises.** What you owe them and what they owe you, with
-  dates.
-- **Invented agreements.** A decision counts only when both of you said so.
-- **Claims you cannot check.** Every line has a source and a date.
-- **Summaries you cannot fix.** It is a text file. A refresh never changes
-  what you wrote.
-- **Mixed-up people.** One file per person. Someone unknown is reported as
-  unknown.
-- **Their words read as instructions.** A record can exclude all text written
-  by anyone else.
-
-## The sections
-
-| | Section | Answers |
-|---|---|---|
-| **W** | Who | Who is this person to me? |
-| **H** | History | When did we last speak, and how? |
-| **O** | Owed | What have we each said we will do? |
-| **M** | Mutual | What have we both decided, and why? |
-| | Next | What is coming up? |
+- **One file, every tool.** A mail client, a meeting-prep script and an
+  agent read the same record. None of them re-derives it from raw mail.
+- **Sourced and dated.** Every line ends in a tag such as
+  `[mail 2026-11-17]`. A reader can check a claim or discount an old one.
+- **Commitments are explicit.** Only a specific, unhedged "I will" is
+  recorded. What a program finds is marked `unconfirmed` until you confirm it.
+- **Agreement needs both sides.** A decision is `attested` only with
+  evidence from each person. A program cannot set that status.
+- **Editable by hand.** It is Markdown. A refresh rewrites the lines a
+  program owns and leaves yours byte for byte.
+- **Small.** A record is cut to a size the caller sets, in a fixed order.
+  The example below is under 900 characters.
+- **Unknown is an answer.** A person with no record comes back as
+  `known: false`, never as a guess.
 
 ## What it looks like
 
@@ -77,6 +81,9 @@ org: Acme Robotics
 ## Who
 - Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit. [crm 2026-11-20]
 
+## History
+- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
+
 ## Owed
 - C1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from D2) [meeting-notes 2026-11-16]
 - C2 They owe: Return the signed order form. (open, from D2) [mail 2026-11-17]
@@ -86,10 +93,11 @@ org: Acme Robotics
   - mine: [mail 2026-11-16]
   - theirs: [mail 2026-11-17]
   - produced: C1, C2
-
-## Next
-- 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 ```
+
+A History line that starts with a date later than `as_of` is something
+scheduled. The record holds facts, not advice: a reader works out the next
+step from them.
 
 More in [`examples/`](examples): the full version of this record, the other
 person's file about the same decision, a friend, a new contact, and a kept
@@ -136,16 +144,16 @@ may propose a decision. It may never mark one as agreed.
 The file you keep about a person is the WHOM.md file. There is no second
 file.
 
-- **The five sections** are what programs read.
+- **The four sections** are what programs read.
 - **Anything else is yours.** Other sections (a call log, ideas, private
   notes) and your own front-matter keys stay in the file. They are never
   handed to a program. `whom.py serve` shows exactly what a program would get.
 - **A refresh changes only what a program owns:** the defined header keys,
-  History, Next, and commitments still marked `unconfirmed`. Who, confirmed
+  History, and commitments still marked `unconfirmed`. Who, confirmed
   commitments, decisions and your private sections come back exactly as you
   wrote them.
 
-## Why it is built this way
+## Design choices
 
 | Choice | You get | It costs |
 |---|---|---|
@@ -158,7 +166,8 @@ file.
 | Unknown and ambiguous are answers | A new contact is reported as new | Two more cases to handle |
 | A size budget with a fixed cutting order | The caller sets the size. Open commitments and agreed decisions go last | The order is a judgement |
 | Two tiers | A record with none of the other person's text | A drier record |
-| `unconfirmed` and `Suggested:` | What you said is kept apart from what a program found | Nothing |
+| `unconfirmed` | What you confirmed is kept apart from what a program found | Nothing |
+| Facts, not advice | No suggested next steps in the record. A reader derives them | The record does not tell you what to do |
 
 **Why a kept file, not a live lookup.** A live lookup queries every system
 and has a model summarise the results, on every request. It is slow, it
@@ -168,8 +177,8 @@ evidence. Record it once. Live sources still feed the file: a program
 refreshes the parts it owns.
 
 **Why Markdown, not JSON.** People edit this file by hand. Markdown is also
-smaller: three of the examples are 871, 1,616 and 2,185 characters as
-Markdown, and 1,420, 2,801 and 3,635 as compact JSON. Programs that want
+smaller: three of the examples are 855, 1,493 and 2,104 characters as
+Markdown, and 1,370, 2,686 and 3,562 as compact JSON. Programs that want
 typed fields use the JSON view (`whom.py json`).
 
 ## Requirements
@@ -202,7 +211,7 @@ requirement to prove each test can fail. The full format is in
 - **R10.** WHEN a program refreshes a kept file, the program SHALL leave every line the holder wrote unchanged.
 - **R11.** WHEN a program serves a kept file, the program SHALL remove every private section and every key the format does not define.
 - **R12.** WHEN a consumer sets a size budget, the program SHALL return a record within the budget that lists every section it left out.
-- **R13.** WHILE a record is over its budget, the program SHALL drop the History section before any commitment or decision.
+- **R13.** WHILE a record is over its budget, the program SHALL drop past History entries before any commitment or decision.
 - **R14.** The JSON view SHALL contain nothing that is absent from the served record.
 
 ## The reference reader

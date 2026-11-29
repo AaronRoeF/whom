@@ -191,19 +191,23 @@ class Requirements(unittest.TestCase):
         self.assertIn("## Owed", served)
 
     def test_r12_a_budget_is_met_and_what_was_left_out_is_listed(self):
-        self.assertGreater(len(FULL), 900)
-        self.assertIn("## History", FULL)
-        cut = whom.trim(FULL, 900)
-        self.assertLessEqual(len(cut), 900)
-        self.assertNotIn("## History", cut)
-        self.assertEqual(whom.to_json(cut)["omitted"], ["history"])
+        self.assertGreater(len(FULL), 600)
+        before = whom.to_json(FULL)
+        self.assertEqual([name for name in ("who", "history", "owed", "mutual") if not before[name]], [])
+        cut = whom.trim(FULL, 600)
+        self.assertLessEqual(len(cut), 600)
+        after = whom.to_json(cut)
+        gone = [name for name in ("who", "history", "owed", "mutual") if not after[name]]
+        self.assertEqual(gone, ["who", "history", "mutual"])
+        self.assertEqual(sorted(after.get("omitted", [])), sorted(gone))
         self.assertEqual(whom.lint(cut), [])
 
-    def test_r13_history_is_dropped_before_any_commitment_or_decision(self):
+    def test_r13_past_history_is_dropped_before_any_commitment_or_decision(self):
         before = whom.to_json(FULL)
-        self.assertEqual((len(before["history"]), len(before["owed"]), len(before["mutual"])), (4, 3, 3))
+        self.assertEqual((len(before["history"]), len(before["owed"]), len(before["mutual"])), (5, 3, 3))
         cut = whom.to_json(whom.trim(FULL, len(FULL) - 1))
-        self.assertEqual((cut["history"], cut["omitted"]), ([], ["history"]))
+        self.assertEqual([entry["date"] for entry in cut["history"]], ["2026-12-03"])
+        self.assertGreater(cut["history"][0]["date"], cut["as_of"])
         self.assertEqual((len(cut["owed"]), len(cut["mutual"])), (3, 3))
 
     def test_r14_the_json_view_holds_nothing_absent_from_the_served_record(self):
