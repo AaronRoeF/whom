@@ -20,7 +20,7 @@ to an angel investor, a VC, a potential partner or a customer. Then the
 details of each company blur together and the intro slips. WHOM.md is how I
 keep track. One file per person: who they are to me, what's happened between
 us, what's open, and what we've agreed. The idea came from FOAF, the Friend
-of a Friend format from the early 2000s. Think of it as FOAF, but AI native.
+of a Friend format from the early 2000s. Think of it as something FOAF, but with more info and AI native.
 
 The same file is what an agentic tool needs before it acts for me toward
 that person. Today each agent rebuilds that context from raw messages on
