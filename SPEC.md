@@ -81,7 +81,7 @@ comma, a colon, or a bracket. Nested structures are not used.
 | `quotes` | yes | `no` or `yes` (section 9). |
 | `name` | if the person is known | The person's name. |
 | `emails`, `phones`, `handles` | no | Lists. Every address that resolves to the person. |
-| `org`, `title`, `uid` | no | Organisation, role, a stable identifier. |
+| `org`, `title`, `uid` | no | Organization, role, a stable identifier. |
 | `query` | no | What was asked for, when the answer is unknown or ambiguous. |
 | `candidates` | if ambiguous | List of at least two people the query could mean. |
 | `max_chars` | no | The size limit this record was cut to, in characters (section 10). |
@@ -205,7 +205,7 @@ its start.
   newest first. A refresh adds to the log and never removes from it
   (section 11.3).
 
-**Labelled lines** begin with a label (section 5.1). These History labels
+**Labeled lines** begin with a label (section 5.1). These History labels
 are common:
 
 | Label | Holds |
@@ -238,7 +238,7 @@ line or History line. On an Open line the word goes inside the parentheses
 
 It means a program wrote the line and the owner has not confirmed it.
 
-- A program MUST mark every Open line it adds and every labelled History
+- A program MUST mark every Open line it adds and every labeled History
   line it writes. It MAY mark any other line it writes.
 - Only the owner confirms a line, by removing the mark.
 - A consumer MUST NOT present an unconfirmed line as something the owner or
@@ -441,7 +441,7 @@ match = first 16 hex characters of SHA-256( canonical statement + "|" + date )
 
 The canonical statement is the statement in lower case, with every run of
 white space replaced by one space, leading and trailing space removed, and
-one trailing full stop removed.
+one trailing period removed.
 
 A producer MAY write `match:`. If present it MUST be correct. Two entries
 with the same match code state the same thing on the same date.
@@ -586,10 +586,10 @@ All of it is the owner's. A program:
 | Who lines | The owner's | Left exactly as written. A program fills Who only when it has no items |
 | Open lines without `unconfirmed` | The owner's | Left exactly as written. A line marked `done` or `dropped` is filed in History (section 6.4) |
 | Every Mutual entry | The owner's | Left exactly as written |
-| History: labelled lines without `unconfirmed` | The owner's | Left exactly as written |
+| History: labeled lines without `unconfirmed` | The owner's | Left exactly as written |
 | History: the log | Both write it | Never removed. The program adds entries that are not there yet |
 | The defined front-matter keys except `uid` | The program's | Replaced |
-| History: summary lines, scheduled entries, labelled lines marked `unconfirmed` | The program's | Replaced by what the program writes now |
+| History: summary lines, scheduled entries, labeled lines marked `unconfirmed` | The program's | Replaced by what the program writes now |
 | Open lines marked `unconfirmed` | The program's | Replaced by what the program finds now |
 
 ### 11.3 Refreshing
@@ -609,13 +609,13 @@ A program that refreshes a file:
   are the same when their date, time and text match. Case and white space
   do not count.
 - MUST replace these with the ones it writes now: summary lines, scheduled
-  entries, labelled History lines marked `unconfirmed`, and Open lines
+  entries, labeled History lines marked `unconfirmed`, and Open lines
   marked `unconfirmed`.
-- MUST write History in this order: summary lines; labelled lines, its own
+- MUST write History in this order: summary lines; labeled lines, its own
   first and then the owner's in the order they had; dated entries, newest
   first. Text in History that is not a list item stays at the top of the
   section.
-- MUST NOT add an Open line or a labelled History line without
+- MUST NOT add an Open line or a labeled History line without
   `unconfirmed`. A line without the mark is the owner's.
 - MUST NOT add an Open line marked `done` or `dropped`.
 - MUST NOT add an Open line whose text matches an Open line the owner has,

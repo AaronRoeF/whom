@@ -293,7 +293,7 @@ file, and nothing private.
 - **A refresh changes only what a program owns:** the defined header keys,
   the summary lines in History (first contact, last contact, how often),
   the scheduled entries, and any History or Open line still marked
-  `unconfirmed`. Who, your Open lines, Mutual entries, your labelled History
+  `unconfirmed`. Who, your Open lines, Mutual entries, your labeled History
   lines and your private content come back exactly as you wrote them. The
   log is only added to. The one line of yours a refresh rewrites is an Open
   line you marked `done` or `dropped`, which it files in History.
