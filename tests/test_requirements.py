@@ -81,7 +81,7 @@ name: Dana Okafor
 - O2 They will: Confirm the headcount. (unconfirmed) [mail 2026-12-04]
 
 ## Mutual
-- M1 2026-12-01: Dana joins the programme committee.
+- M1 2026-12-01: Dana joins the program committee.
   - mine: [mail 2026-12-01]
   - theirs: [mail 2026-12-01]
 - M2 proposed 2026-12-02: The walkthrough moves to January.
@@ -146,7 +146,7 @@ class Requirements(unittest.TestCase):
 
     def test_r07_a_refresh_adds_only_proposed_mutual_entries(self):
         offered = {m["statement"]: m["status"] for m in whom.to_json(FRESH)["mutual"]}
-        self.assertEqual(offered, {"Dana joins the programme committee.": "agreed",
+        self.assertEqual(offered, {"Dana joins the program committee.": "agreed",
                                    "The walkthrough moves to January.": "proposed"})
         mutual = {m["statement"]: m["status"] for m in whom.to_json(whom.merge(BASE, FRESH))["mutual"]}
         self.assertEqual(mutual, {"Acme takes the gold sponsorship for 2027 at $40,000.": "agreed",
@@ -298,7 +298,7 @@ class Requirements(unittest.TestCase):
                       "\n## History\n"
                       "- Last contact 2026-11-20, a call. [calendar 2026-11-20]\n"
                       "- Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]\n"
-                      "- 2026-11-20: Call. Dana raised the programme committee. (unconfirmed) [calendar 2026-11-20]\n")
+                      "- 2026-11-20: Call. Dana raised the program committee. (unconfirmed) [calendar 2026-11-20]\n")
         marked = swap(marked, "- O1 I will: Send the sponsor deck. [mail 2026-11-16]\n",
                       "- O1 I will: Send the sponsor deck. [mail 2026-11-16]\n"
                       "- O2 They will: Return the signed order form. (unconfirmed) [mail 2026-11-17]\n")
@@ -309,7 +309,7 @@ class Requirements(unittest.TestCase):
         self.assertEqual([(line["text"], line["confirmed"]) for line in view["history"]],
                          [("Last contact 2026-11-20, a call.", True),
                           ("Send the deck before the 3 December call.", False),
-                          ("Call. Dana raised the programme committee.", False)])
+                          ("Call. Dana raised the program committee.", False)])
         self.assertEqual([(line["text"], line["confirmed"]) for line in view["open"]],
                          [("Send the sponsor deck.", True), ("Return the signed order form.", False)])
 
@@ -356,7 +356,7 @@ class InStep(unittest.TestCase):
                 not_ears.append("R%d: %s" % (number, text))
         self.assertEqual(not_ears, [])
 
-    def test_all_five_ears_patterns_are_recognised(self):
+    def test_all_five_ears_patterns_are_recognized(self):
         used = {kind for _, text in requirements() for kind, pattern in EARS if re.match(pattern, text.replace("`", ""))}
         self.assertEqual(used, {kind for kind, _ in EARS})
 

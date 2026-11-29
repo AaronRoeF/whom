@@ -155,7 +155,7 @@ class JsonView(unittest.TestCase):
         log = history[6:]
         self.assertEqual([entry["date"] for entry in log], ["2026-11-20", "2026-11-17", "2026-11-16", "2026-09-10"])
         self.assertTrue(all(entry["date"] <= self.view["as_of"] for entry in log))  # the log: newest first
-        self.assertEqual(log[0]["text"], "Call. Dana raised the programme committee; I said I would think about it.")
+        self.assertEqual(log[0]["text"], "Call. Dana raised the program committee; I said I would think about it.")
 
     def test_a_string_that_looks_like_a_number_stays_a_string_when_written_back(self):
         record = swap(read("unknown.whom.md"), "query: lee@northwind.example", 'query: "5550100"')
@@ -608,7 +608,7 @@ class Refresh(unittest.TestCase):
 - M2 2026-12-04: Acme adds a booth for $5,000.
   - mine: [mail 2026-12-04]
   - theirs: [mail 2026-12-04]
-- M3 proposed 2026-11-20: Dana joins the summit programme committee.
+- M3 proposed 2026-11-20: Dana joins the summit program committee.
   - mine: [meeting-notes 2026-11-20]
 - M4 done 2026-12-02: Acme sends its logo files.
   - mine: [mail 2026-12-02]
@@ -673,11 +673,11 @@ class Log(unittest.TestCase):
 
     def test_the_same_entry_in_other_case_and_spacing_is_not_added_again(self):
         echo = FRESH + "- O4 They will: Check the dates. (unconfirmed) [mail 2026-12-04]\n"
-        echo = swap(echo, "- 2026-12-01: Email.", "- 2026-11-20:  call. dana RAISED the programme committee; "
+        echo = swap(echo, "- 2026-12-01: Email.", "- 2026-11-20:  call. dana RAISED the program committee; "
                     "I said I would think about it. [meeting-notes 2026-12-05]\n- 2026-12-01: Email.")
         merged = whom.merge(FULL, echo)
         self.assertEqual(len([line for line in merged.splitlines() if line.startswith("- 2026-11-20")]), 1)
-        self.assertIn("- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. "
+        self.assertIn("- 2026-11-20: Call. Dana raised the program committee; I said I would think about it. "
                       "[meeting-notes 2026-11-20]", merged.splitlines())
 
     def test_a_scheduled_entry_that_is_no_longer_in_the_fresh_record_is_removed(self):

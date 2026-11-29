@@ -24,7 +24,7 @@ be read by programs, so the limits are stated here.
   section light too: a file full of sensitive facts about people is a
   honeypot. What is truly private is better kept elsewhere, or not written
   down.
-- Assessments of character. "Prefers short emails" is useful. A judgement of
+- Assessments of character. "Prefers short emails" is useful. A judgment of
   the person is not what this format is for.
 
 ## Where a file and a record may go

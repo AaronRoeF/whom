@@ -157,7 +157,7 @@ contact, and a file with a Private section.
 History can carry a log: one dated line per interaction, newest first.
 
 ```
-- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. [meeting-notes 2026-11-20]
+- 2026-11-20: Call. Dana raised the program committee; I said I would think about it. [meeting-notes 2026-11-20]
 - 2026-11-17: Email. Dana agreed to the gold sponsorship. [mail 2026-11-17]
 ```
 
@@ -393,7 +393,7 @@ python3 tests/mutants.py                                           # prove each 
 |---|---|
 | [SPEC.md](SPEC.md) | The format |
 | [whom.py](whom.py) | Reference reader |
-| [examples/](examples) | Eight examples, all invented |
+| [examples/](examples) | Ten examples, all invented |
 | [tests/](tests) | Tests, the requirement tests, and the mutants |
 | [PRIVACY.md](PRIVACY.md) | What a file should and should not contain |
 | [LIMITATIONS.md](LIMITATIONS.md) | What 0.1 does not do |

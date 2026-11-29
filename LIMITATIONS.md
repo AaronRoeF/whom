@@ -11,7 +11,7 @@
   each other a Mutual entry, and how either would prove who wrote it, is not
   specified.
 - **Two people only.** Something three people agreed, or something agreed
-  between you and an organisation, has no clean representation yet. Record
+  between you and an organization, has no clean representation yet. Record
   it per person.
 - **Finding Open lines and Mutual entries is out of scope.** The format
   defines what counts as each, with examples. It does not say how a program

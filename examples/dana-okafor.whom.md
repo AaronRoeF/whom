@@ -25,10 +25,10 @@ title: Head of Partnerships
 - First contact 2024-10-12, by email. [mail 2024-10-12]
 - Last contact 2026-11-20, a 30-minute call. [calendar 2026-11-20]
 - 41 emails and 6 meetings since 2024; she starts about half of the threads. [mail 2026-11-28] [calendar 2026-11-28]
-- Went quiet from May to August 2026 while Acme reorganised. [mail 2026-08-30]
+- Went quiet from May to August 2026 while Acme reorganized. [mail 2026-08-30]
 - Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
-- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. [meeting-notes 2026-11-20]
+- 2026-11-20: Call. Dana raised the program committee; I said I would think about it. [meeting-notes 2026-11-20]
 - 2026-11-17: Email. Dana agreed to the gold sponsorship. [mail 2026-11-17]
 - 2026-11-16: Meeting. Went through the sponsor tiers; I said I would send the deck. [meeting-notes 2026-11-16]
 - 2026-09-10: Email. Dana chose silver for 2027. [mail 2026-09-10]
@@ -50,6 +50,6 @@ title: Head of Partnerships
   - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - theirs: "Agreed. Gold it is." [mail 2026-11-17]
   - supersedes: M1
-- M3 proposed 2026-11-20: Dana joins the summit programme committee.
+- M3 proposed 2026-11-20: Dana joins the summit program committee.
   - why: She offered on the call; nothing in writing from either side yet.
   - mine: Raised it on the call. [meeting-notes 2026-11-20]

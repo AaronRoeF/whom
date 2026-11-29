@@ -146,7 +146,7 @@ A Who item or a History item MAY begin with a **label** and a colon:
 A label is one to three words and starts with a capital letter. **Any label
 is allowed.** This is how the format is extended: a producer or an owner
 adds a label, and no change to this document is needed. A consumer that
-does not recognise a label reads the line as a plain claim.
+does not recognize a label reads the line as a plain claim.
 
 These Who labels are common. A producer SHOULD use them where they fit, so
 that consumers can rely on them:
@@ -195,7 +195,7 @@ its start.
 
 ```
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
-- 2026-11-20: Call. Dana raised the programme committee; I said I would think about it. [meeting-notes 2026-11-20]
+- 2026-11-20: Call. Dana raised the program committee; I said I would think about it. [meeting-notes 2026-11-20]
 ```
 
 - A dated entry later than `as_of` is **scheduled**: it is on the calendar
@@ -377,7 +377,7 @@ unequivocally. Each person's own words are the evidence.
   - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - theirs: "Agreed. Gold it is." [mail 2026-11-17]
   - supersedes: M1
-- M3 proposed 2026-11-20: Dana joins the summit programme committee.
+- M3 proposed 2026-11-20: Dana joins the summit program committee.
   - mine: [meeting-notes 2026-11-20]
 ```
 
@@ -625,7 +625,7 @@ A program that refreshes a file:
 - MAY add a Mutual entry as `proposed`. MUST NOT add one with any other
   status, or one the owner already has (same match code).
 - MUST give each item it adds an identifier that is not in use.
-- MUST leave the file unchanged if it no longer recognises the person, or
+- MUST leave the file unchanged if it no longer recognizes the person, or
   if the fresh record has no `as_of` date or one earlier than the file's.
 
 Refreshing a file twice with the same fresh record MUST give the same file

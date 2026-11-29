@@ -672,7 +672,7 @@ def merge(file, fresh):
     """
     new, old = parse(fresh), parse(file)  # parse(file) raises if the file is not a WHOM.md document at all
     if new["meta"].get("identity") not in KNOWN:
-        return file  # the producer no longer recognises the person; the owner's file stands
+        return file  # the producer no longer recognizes the person; the owner's file stands
     today, before = str(new["meta"].get("as_of") or ""), str(old["meta"].get("as_of") or "")
     if not re.fullmatch(DATE, today) or (re.fullmatch(DATE, before) and today < before):
         return file  # the fresh record's date is what tells the log from what is scheduled
