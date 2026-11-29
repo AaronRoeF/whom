@@ -55,7 +55,6 @@ carry the card's `uid`.
           you       mail client      agent
 ```
 
-
 [exo-mesh](https://github.com/AaronRoeF/exo-mesh) is one producer: a local
 tool that resolves mail, calendar, iMessage and contacts into one entry per
 person. Any program can write or read the format.
@@ -138,7 +137,6 @@ title: Founder
   - mine: [texts 2026-11-21]
   - theirs: [texts 2026-11-21]
 ```
-
 
 `owner` is the person whose file this is: the "I" in `I will`. `name` is the
 person the file is about. `fresh_until` is the date after which the file
@@ -233,7 +231,6 @@ introductions you've made:
     |-- omar-haddad.whom.md    Related: I introduced him to Maya
     `-- sam-rivera.whom.md     Relationship: close friend
 ```
-
 
 A promised introduction has no link until you know who it's to.
 
