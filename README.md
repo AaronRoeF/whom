@@ -270,8 +270,6 @@ Each Mutual entry has a match code. It is a short hash of the agreed
 statement and its date, which two people can compare to check they recorded
 the same thing.
 
-When in doubt, leave it out.
-
 A program may add an Open line it finds only if the text meets the
 definition, and must mark it `unconfirmed` until you confirm it. A program
 may add a Mutual entry only as `proposed`. It may never add an agreed one.
