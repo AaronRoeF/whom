@@ -22,6 +22,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python3 -m unittest discover -s tests
+      - name: Each requirement's test fails against a broken reader
+        run: python3 tests/mutants.py
       - name: Lint the records
         run: |
           for f in examples/*.whom.md; do

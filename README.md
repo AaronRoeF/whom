@@ -1,25 +1,57 @@
 # WHOM.md
 
-One Markdown file per person. It answers: who is this person to me?
+One small file per person that tells you, and every tool you use, where the
+two of you stand.
+
+**What you promised. What they promised. What you both decided. What is
+next.** Every line has a source and a date.
+
+A WHOM.md file is a distillation of one relationship. It is built from your
+mail, calendar, messages, notes and CRM, once, and refreshed as things
+change. Your tools read the file. They stop rebuilding the picture from raw
+records on every request.
+
+It is not a contacts manager. A contact card holds a name and a number. A
+WHOM.md file holds the state of a relationship.
+
+```
+ mail   calendar   messages   notes   CRM
+   \       |          |         |      /
+    +------+-----+----+---------+-----+
+                 |
+                 v   distilled once, refreshed as things change
+        dana-okafor.whom.md      (under 900 characters)
+                 |
+    +------------+-------------+-------------+
+    v            v             v             v
+   you      mail client   meeting prep   assistant
+```
 
 > **Status: draft 0.1.** A proposal with a reference reader and tests. No
 > independent implementations yet. Expect changes.
 
+## The problem
+
+- Your history with a person is scattered across mail, calendar, messages,
+  notes and a CRM.
+- Every tool rebuilds the picture from raw records on every request. That is
+  slow, and you pay for it each time.
+- The rebuilt summary changes from run to run. A wrong one cannot be
+  corrected.
+- Nothing stops a tool from mixing up two people.
+- Nothing stops a tool from reporting an agreement only one of you stated.
+
 ## What you get
 
-- **You write it once.** Who someone is to you, what you have promised each
-  other and what you have decided together live in one file. Your mail
-  client, your meeting prep and your assistant read the same file.
-- **Every line has a source and a date.** You can check it. A program can
-  tell a fact from last week from one from last year.
-- **"We agreed" means both of you said so.** A decision is recorded as
-  agreed only with each person's own words as evidence.
-- **You can read it and fix it.** It is a text file. A refresh by a program
-  never changes what you wrote.
-- **It is small.** The example below is under 900 characters.
-- **An unknown person is reported as unknown.** A program does not guess.
-- **Their words are marked as theirs.** There is a form of the record that
-  contains no text written by anyone else.
+- **One picture.** Every tool reads the same file.
+- **Promises, both ways.** What you owe them and what they owe you.
+- **Real decisions.** Agreed only when both of you said so.
+- **Proof.** A source and a date on every line.
+- **Control.** It is a text file. A refresh never changes what you wrote.
+- **Small.** A full record fits in under 900 characters.
+- **No guessing.** Someone it does not know is reported as unknown.
+- **Their words kept apart.** A record can exclude all text written by
+  anyone else.
 
 ## The sections
 
@@ -121,31 +153,63 @@ file.
 
 ## Why it is built this way
 
-| Choice | What you get | What it costs |
+| Choice | You get | It costs |
 |---|---|---|
-| A kept file, not a live lookup each time | The same answer every time, fast. You can correct it. A decision stays decided | A file can be stale, so every line carries its date |
-| Markdown, not JSON | You can read and edit it. It is smaller | No off-the-shelf validator, so there is a strict line grammar and a linter |
-| One file per person, not per thread | The context follows the person across mail, meetings and messages | Decisions among three or more people are recorded per person |
-| A source and date on every line | Any claim can be checked in one step | Lines are longer |
-| Both people's words for a decision | You are not told you agreed on the strength of your own email | Some real agreements stay `proposed` until you record their words |
-| Decisions are replaced, not edited | You can see what was decided before and when it changed | Records grow |
-| "Unknown" and "ambiguous" are answers | A new contact is reported as new | Readers handle two more cases |
-| A size budget with a fixed cutting order | The caller sets the size. Open commitments and agreed decisions are cut last | The order is a judgement and may need revising |
-| Two tiers | A record can exclude all text written by other people | The form without quotes is drier |
-| `unconfirmed` and `Suggested:` | You can tell what you said from what a program found | None |
+| A kept file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale, so every line is dated |
+| Markdown, not JSON | You can read and edit it. About 40% smaller in the examples | A strict line format and a linter, not a standard validator |
+| One file per person, not per thread | Context follows the person across channels | A decision among three people is recorded per person |
+| A source and date on every line | Any claim can be checked | Longer lines |
+| Both people's words for a decision | No agreement on the strength of your own email | Some real agreements stay `proposed` |
+| Decisions replaced, not edited | The history of what was decided | Records grow |
+| Unknown and ambiguous are answers | A new contact is reported as new | Two more cases to handle |
+| A size budget with a fixed cutting order | The caller sets the size. Open commitments and agreed decisions go last | The order is a judgement |
+| Two tiers | A record with none of the other person's text | A drier record |
+| `unconfirmed` and `Suggested:` | What you said is kept apart from what a program found | Nothing |
 
-**Why a kept file and not a live lookup.** A live lookup queries mail,
-calendar and other systems each time and has a model summarise the results.
-That is slow and is paid for again on every message from the same person.
-The summary differs from run to run, and a wrong summary cannot be
-corrected because it is rebuilt each time. A commitment or a decision is
-established once, on a date, with evidence. It should be recorded, not
-re-derived. Live sources still feed the file. A program refreshes the parts
-it owns on a schedule or on request.
+**Why a kept file, not a live lookup.** A live lookup queries every system
+and has a model summarise the results, on every request. It is slow, it
+costs money each time, the summary varies, and a wrong summary cannot be
+corrected. A commitment or a decision happens once, on a date, with
+evidence. Record it once. Live sources still feed the file: a program
+refreshes the parts it owns.
 
-**Why Markdown and not JSON.** People edit this file by hand, so it has to
-be easy to edit by hand. It is also smaller: three of the examples are 871, 1,616 and 2,185 characters as Markdown, and 1,420, 2,801 and 3,635 as compact JSON. Programs that want typed fields get a JSON view generated from
-the Markdown (`whom.py json`).
+**Why Markdown, not JSON.** People edit this file by hand. Markdown is also
+smaller: three of the examples are 871, 1,616 and 2,185 characters as
+Markdown, and 1,420, 2,801 and 3,635 as compact JSON. Programs that want
+typed fields use the JSON view (`whom.py json`).
+
+## Requirements
+
+Written in EARS (Easy Approach to Requirements Syntax). Each requirement is
+bound to one test of the same number in
+[`tests/test_requirements.py`](tests/test_requirements.py). That file also
+fails if a requirement below is not in EARS form or has no test, and
+[`tests/mutants.py`](tests/mutants.py) breaks the reader once per
+requirement to prove each test can fail. The full format is in
+[SPEC.md](SPEC.md).
+
+**Records**
+
+- **R1.** A record SHALL end every claim with a source label and a date.
+- **R2.** WHERE a record's tier is `derived`, the record SHALL contain no quoted text.
+- **R3.** IF a record says the person is not known, THEN the record SHALL contain no sections.
+- **R4.** IF a record's identity is `ambiguous`, THEN the record SHALL list at least two candidates.
+
+**Commitments and decisions**
+
+- **R5.** IF a decision lacks evidence from either person, THEN the reader SHALL reject the status `attested`.
+- **R6.** WHEN a program refreshes a kept file, the program SHALL add only commitments marked `unconfirmed`.
+- **R7.** WHEN a program refreshes a kept file, the program SHALL add only decisions with the status `proposed`.
+- **R8.** IF a decision is marked `superseded`, THEN the record SHALL name the decision that replaced it.
+- **R9.** WHEN two people record the same statement on the same date, the reader SHALL compute the same match code for both.
+
+**Keeping and serving**
+
+- **R10.** WHEN a program refreshes a kept file, the program SHALL leave every line the holder wrote unchanged.
+- **R11.** WHEN a program serves a kept file, the program SHALL remove every private section and every key the format does not define.
+- **R12.** WHEN a consumer sets a size budget, the program SHALL return a record within the budget that lists every section it left out.
+- **R13.** WHILE a record is over its budget, the program SHALL drop the History section before any commitment or decision.
+- **R14.** The JSON view SHALL contain nothing that is absent from the served record.
 
 ## The reference reader
 
@@ -159,6 +223,7 @@ python3 whom.py json examples/dana-okafor.whom.md                # the JSON view
 python3 whom.py trim examples/dana-okafor.whom.md --budget 900   # cut to a size
 python3 whom.py merge kept.whom.md fresh.whom.md                 # refresh a kept file
 python3 -m unittest discover -s tests                            # the tests
+python3 tests/mutants.py                                         # prove each requirement's test can fail
 ```
 
 ## Files
@@ -168,6 +233,7 @@ python3 -m unittest discover -s tests                            # the tests
 | [SPEC.md](SPEC.md) | The format |
 | [whom.py](whom.py) | Reference reader |
 | [examples/](examples) | Eight records, all invented |
+| [tests/](tests) | Tests, the requirement tests, and the mutants |
 | [PRIVACY.md](PRIVACY.md) | What a record should and should not contain |
 | [LIMITATIONS.md](LIMITATIONS.md) | What 0.1 does not do |
 
@@ -181,6 +247,8 @@ python3 -m unittest discover -s tests                            # the tests
   and the alternatives are written down with the decision.
 - **AGENTS.md, SKILL.md, llms.txt**: plain Markdown files read by both people
   and models.
+- **EARS** (Mavin et al., 2009): the syntax the requirements above are
+  written in.
 
 ## License
 
