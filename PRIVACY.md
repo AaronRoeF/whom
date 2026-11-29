@@ -1,0 +1,45 @@
+# Privacy
+
+A WHOM.md record is one person's private notes about another person. The
+subject did not write it and usually does not know it exists. That is true of
+any address book or notebook, but this format is designed to be read by
+programs, so the limits are stated here.
+
+## What a record should contain
+
+- What you need to treat the person well: who they are to you, what you have
+  promised each other, what you have agreed, what is coming up.
+- Facts with a source and a date.
+
+## What a record should not contain
+
+- Message bodies. A quote in a tally is one sentence of evidence, not a
+  transcript. The `derived` tier carries no quoted text at all, and producers
+  should default to it.
+- Health, finances, family circumstances, or anything else the person would
+  be surprised to find written down, unless it is the direct subject of a
+  commitment between you.
+- Assessments of character. "Prefers short emails" is useful. A judgement of
+  the person is not what this format is for.
+
+## Where a record may go
+
+- A record is meant to stay on the holder's own machine.
+- Handing a record to a program or a model sends everything in it to whoever
+  runs that program or model. A producer should say plainly which tier it is
+  emitting, and a consumer should ask for the smallest budget and the
+  `derived` tier unless it needs more.
+- The Mutual section is the only part designed to be compared with the other
+  person, and only through the `half`, which reveals nothing unless the other
+  side already holds the same statement.
+
+## Things to know before relying on this
+
+- A written log of agreements can be requested in a legal dispute, and a
+  tally can read like a contract. It is not one, but write statements you
+  would be content to see quoted.
+- In some places, keeping structured records about identifiable people brings
+  legal duties, including a person's right to see what is held about them.
+  This document is not legal advice.
+- `half` is a short hash of the statement and date. Anyone who can guess the
+  statement can compute it. Do not treat it as secret.
