@@ -5,12 +5,13 @@ as_of: 2026-11-28
 known: true
 identity: confirmed
 tier: derived
-budget: 900
-omitted: [history]
 name: Dana Okafor
-emails: [dana@acme-robotics.example]
+emails: [dana@acme-robotics.example, dana.okafor@mail.example]
+phones: ["+1 555 0100"]
 org: Acme Robotics
 title: Head of Partnerships
+budget: 900
+omitted: [history]
 ---
 
 # Dana Okafor
@@ -27,6 +28,7 @@ title: Head of Partnerships
   - mine: [mail 2026-11-16]
   - theirs: [mail 2026-11-17]
   - produced: O1, O2
+  - supersedes: T1
 
 ## Next
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]

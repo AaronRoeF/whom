@@ -6,7 +6,7 @@ Every person and company here is invented.
 |---|---|
 | [dana-okafor.whom.md](dana-okafor.whom.md) | A full business record: all five sections, a superseded decision, a proposal, quotes as evidence. Riley's view of Dana. |
 | [riley-chen.whom.md](riley-chen.whom.md) | The other half: Dana's view of Riley. Different notes, mirrored commitments, and the same gold-sponsorship tally with the same `half`. |
-| [dana-okafor.derived.whom.md](dana-okafor.derived.whom.md) | The first record cut to a 900-character budget, in the `derived` tier (no quoted text). History is named in `omitted`. |
+| [dana-okafor.derived.whom.md](dana-okafor.derived.whom.md) | The first record after `whom.py trim --budget 900`: no quoted text, History named in `omitted`, the finished commitment and the superseded decision gone. |
 | [sam-rivera.whom.md](sam-rivera.whom.md) | A friend, not a customer. Same format, different life: texts instead of mail, a borrowed tent, a walk agreed for May. |
 | [new-contact.whom.md](new-contact.whom.md) | Someone who wrote yesterday. Identity is `probable`, there is no Who section yet, and both commitments are `unconfirmed`: a program found them and the holder has not looked. |
 | [unknown.whom.md](unknown.whom.md) | "I have no record of this person" as an answer. |

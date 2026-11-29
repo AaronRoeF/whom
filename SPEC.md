@@ -179,7 +179,7 @@ Indented lines, each optional unless stated otherwise:
 |---|---|---|
 | `proposed` | One side has said it. | `mine:` or `theirs:` |
 | `attested` | Both sides have said it. | `mine:` **and** `theirs:` |
-| `disputed` | The two sides differ on what was decided. | |
+| `disputed` | The two sides differ on what was decided. | nothing |
 | `superseded` | It was attested, and has been replaced. | `mine:`, `theirs:`, `superseded by:` |
 
 **A producer MUST NOT mark a tally `attested` without evidence from both
