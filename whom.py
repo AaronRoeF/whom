@@ -6,7 +6,7 @@
     python3 whom.py serve FILE              print what may be handed to a program: no private notes
     python3 whom.py trim FILE --budget N    print the record cut to fit N characters
     python3 whom.py merge KEPT FRESH        refresh a kept file without touching what its holder wrote
-    python3 whom.py match "STATEMENT" DATE  print a decision's match code
+    python3 whom.py match "STATEMENT" DATE  print a Mutual entry's match code
 
 This file is the executable form of SPEC.md. Where the two disagree, that is a
 bug in one of them: please report it.
@@ -20,9 +20,9 @@ VERSION = "0.1"
 SECTIONS = ["Who", "History", "Owed", "Mutual"]
 IDENTITY = {"confirmed", "probable", "ambiguous", "unknown"}
 TIERS = {"derived", "quoted"}
-COMMITMENT_STATUS = {"open", "done", "dropped"}
-DECISION_STATUS = {"proposed", "attested", "disputed", "superseded"}
-DECISION_KEYS = {"why", "instead of", "mine", "theirs", "produced", "supersedes", "superseded by", "match"}
+OWED_STATUS = {"open", "done", "dropped"}
+MUTUAL_STATUS = {"proposed", "attested", "disputed", "superseded"}
+MUTUAL_KEYS = {"why", "instead of", "mine", "theirs", "produced", "supersedes", "superseded by", "match"}
 LIST_KEYS = {"emails", "phones", "handles", "candidates", "omitted"}
 # Front-matter keys the format defines. Any other key in a kept file is the holder's own.
 DEFINED_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "emails", "phones", "handles",
@@ -35,10 +35,11 @@ HEADER_FLOOR = ("whom", "holder", "as_of", "known", "identity", "tier", "name", 
 DATE = r"\d{4}-\d{2}-\d{2}"
 TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
 TAGS_AT_END = re.compile(r"((?:\s*\[[^\[\]]+\])+)\s*$")
-COMMITMENT = re.compile(r"^(C\d+) (I owe|They owe): (.+?) \(([^()]*)\)$")
-DECISION = re.compile(r"^(D\d+) (\w+) (%s): (.+)$" % DATE)
+OWED = re.compile(r"^(O\d+) (I owe|They owe): (.+?) \(([^()]*)\)$")
+MUTUAL = re.compile(r"^(M\d+) (\w+) (%s): (.+)$" % DATE)
 DATED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
 QUOTE = re.compile(r'"([^"]*)"')
+LABEL = re.compile(r"^([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}): (.+)$")
 
 
 class WhomError(ValueError):
@@ -169,16 +170,25 @@ def read_claim(item):
     return {"text": text, "sources": sources}
 
 
-def read_commitment(item):
+def read_who(item):
+    """A Who item: a claim, which may begin with a label (`Family: Two children.`). Any label is allowed."""
     text, sources = _split_sources(item["line"])
-    match = COMMITMENT.match(text)
+    match = LABEL.match(text)
+    if match:
+        return {"label": match.group(1), "text": match.group(2), "sources": sources}
+    return {"label": None, "text": text, "sources": sources}
+
+
+def read_owed(item):
+    text, sources = _split_sources(item["line"])
+    match = OWED.match(text)
     if not match:
         return None
     ident, who, what, detail = match.groups()
     out = {"id": ident, "owes": "me" if who == "I owe" else "them", "text": what,
            "status": None, "confirmed": True, "due": None, "from": None, "sources": sources}
     for part in [p.strip() for p in detail.split(",") if p.strip()]:
-        if part in COMMITMENT_STATUS:
+        if part in OWED_STATUS:
             out["status"] = part
         elif part == "unconfirmed":
             # Found by a program; the holder has not said it is real.
@@ -192,8 +202,8 @@ def read_commitment(item):
     return out
 
 
-def read_decision(item):
-    match = DECISION.match(item["line"])
+def read_mutual(item):
+    match = MUTUAL.match(item["line"])
     if not match:
         return None
     ident, status, date, statement = match.groups()
@@ -224,7 +234,7 @@ def _evidence(value):
 
 
 def match_code(statement, date):
-    """The same for two people who recorded the same decision on the same date."""
+    """The same for two people who recorded the same Mutual entry on the same date."""
     canonical = " ".join(statement.lower().split()).rstrip(".") + "|" + date
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
@@ -298,17 +308,17 @@ def lint(text, kept=False):
         for n, item in enumerate(record["sections"].get(section, []), 1):
             need_sources("%s line %d" % (section, n), read_claim(item)["sources"])
 
-    commitment_ids, decision_ids = set(), set()
-    commitments = [read_commitment(i) for i in record["sections"].get("Owed", [])]
-    decisions = [read_decision(i) for i in record["sections"].get("Mutual", [])]
-    for n, entry in enumerate(commitments, 1):
+    owed_ids, mutual_ids = set(), set()
+    owed = [read_owed(i) for i in record["sections"].get("Owed", [])]
+    mutual = [read_mutual(i) for i in record["sections"].get("Mutual", [])]
+    for n, entry in enumerate(owed, 1):
         if entry is None:
-            say("Owed line %d: expected `C1 I owe: what. (open, due 2026-11-30, from D1) [source date]`" % n)
+            say("Owed line %d: expected `O1 I owe: what. (open, due 2026-11-30, from M1) [source date]`" % n)
             continue
-        if entry["id"] in commitment_ids:
+        if entry["id"] in owed_ids:
             say("Owed: %s is used twice" % entry["id"])
-        commitment_ids.add(entry["id"])
-        if entry["status"] not in COMMITMENT_STATUS:
+        owed_ids.add(entry["id"])
+        if entry["status"] not in OWED_STATUS:
             say("Owed %s: state one of open, done, dropped" % entry["id"])
         if entry["due"] and not re.fullmatch(DATE, entry["due"]):
             say("Owed %s: `due` must be a date" % entry["id"])
@@ -316,48 +326,48 @@ def lint(text, kept=False):
             say("Owed %s: did not understand `%s`" % (entry["id"], "`, `".join(entry["unknown"])))
         need_sources("Owed %s" % entry["id"], entry["sources"])
 
-    for n, decision in enumerate(decisions, 1):
-        if decision is None:
-            say("Mutual line %d: expected `D1 attested 2026-11-17: what was decided.`" % n)
+    for n, entry in enumerate(mutual, 1):
+        if entry is None:
+            say("Mutual line %d: expected `M1 attested 2026-11-17: the statement both people made.`" % n)
             continue
-        ident, fields = decision["id"], decision["fields"]
-        if ident in decision_ids:
+        ident, fields = entry["id"], entry["fields"]
+        if ident in mutual_ids:
             say("Mutual: %s is used twice" % ident)
-        decision_ids.add(ident)
-        if decision["status"] not in DECISION_STATUS:
-            say("Mutual %s: status must be one of %s" % (ident, ", ".join(sorted(DECISION_STATUS))))
+        mutual_ids.add(ident)
+        if entry["status"] not in MUTUAL_STATUS:
+            say("Mutual %s: status must be one of %s" % (ident, ", ".join(sorted(MUTUAL_STATUS))))
         for key in fields:
-            if key not in DECISION_KEYS:
+            if key not in MUTUAL_KEYS:
                 say("Mutual %s: unknown line `%s:`" % (ident, key))
-        for line in decision.get("unknown", []):
+        for line in entry.get("unknown", []):
             say("Mutual %s: did not understand `%s`" % (ident, line))
         sides = {side: _evidence(fields[side]) for side in ("mine", "theirs") if side in fields}
         for side, evidence in sides.items():
             need_sources("Mutual %s `%s`" % (ident, side), evidence["sources"])
         # Agreement is never inferred from one side.
-        if decision["status"] in ("attested", "superseded") and len(sides) < 2:
+        if entry["status"] in ("attested", "superseded") and len(sides) < 2:
             say("Mutual %s: `%s` needs evidence from both people (`mine:` and `theirs:`); with one it is `proposed`"
-                % (ident, decision["status"]))
-        if decision["status"] == "proposed" and not sides:
+                % (ident, entry["status"]))
+        if entry["status"] == "proposed" and not sides:
             say("Mutual %s: a proposal needs `mine:` or `theirs:`" % ident)
-        if decision["status"] == "superseded" and "superseded by" not in fields:
-            say("Mutual %s: a superseded decision names its successor with `superseded by:`" % ident)
-        if "match" in fields and fields["match"] != match_code(decision["statement"], decision["date"]):
+        if entry["status"] == "superseded" and "superseded by" not in fields:
+            say("Mutual %s: a superseded entry names its successor with `superseded by:`" % ident)
+        if "match" in fields and fields["match"] != match_code(entry["statement"], entry["date"]):
             say("Mutual %s: `match` is not the code for this statement and date" % ident)
 
     omitted = {name.lower() for name in meta.get("omitted") or []}
     trimmed = bool(meta.get("budget"))
-    for decision in [d for d in decisions if d]:
+    for entry in [d for d in mutual if d]:
         for key in ("supersedes", "superseded by"):
-            target = decision["fields"].get(key)
-            if target and target not in decision_ids and not trimmed:
-                say("Mutual %s: `%s: %s` points at a decision that is not in the record" % (decision["id"], key, target))
-        for target in [p.strip() for p in decision["fields"].get("produced", "").split(",") if p.strip()]:
-            if target not in commitment_ids and "owed" not in omitted and not trimmed:
-                say("Mutual %s: `produced: %s` points at a commitment that is not in the record" % (decision["id"], target))
-    for entry in [c for c in commitments if c]:
-        if entry["from"] and entry["from"] not in decision_ids and "mutual" not in omitted and not trimmed:
-            say("Owed %s: `from %s` points at a decision that is not in the record" % (entry["id"], entry["from"]))
+            target = entry["fields"].get(key)
+            if target and target not in mutual_ids and not trimmed:
+                say("Mutual %s: `%s: %s` points at a Mutual entry that is not in the record" % (entry["id"], key, target))
+        for target in [p.strip() for p in entry["fields"].get("produced", "").split(",") if p.strip()]:
+            if target not in owed_ids and "owed" not in omitted and not trimmed:
+                say("Mutual %s: `produced: %s` points at an Owed entry that is not in the record" % (entry["id"], target))
+    for entry in [c for c in owed if c]:
+        if entry["from"] and entry["from"] not in mutual_ids and "mutual" not in omitted and not trimmed:
+            say("Owed %s: `from %s` points at a Mutual entry that is not in the record" % (entry["id"], entry["from"]))
 
     served = text if not (kept and (record["private"] or record["notes"])) else serve(text)
     if meta.get("tier") == "derived" and '"' in _body(served):
@@ -389,23 +399,23 @@ def to_json(text):
             out[key] = meta[key]
     if not meta.get("known"):
         return out
-    out["who"] = [read_claim(i) for i in sections.get("Who", [])]
+    out["who"] = [read_who(i) for i in sections.get("Who", [])]
     out["history"] = [read_entry(i) for i in sections.get("History", [])]
-    out["owed"] = [c for c in (read_commitment(i) for i in sections.get("Owed", [])) if c]
+    out["owed"] = [c for c in (read_owed(i) for i in sections.get("Owed", [])) if c]
     out["mutual"] = []
-    for decision in (read_decision(i) for i in sections.get("Mutual", [])):
-        if not decision:
+    for entry in (read_mutual(i) for i in sections.get("Mutual", [])):
+        if not entry:
             continue
-        fields = decision.pop("fields")
-        decision["why"] = fields.get("why")
-        decision["instead_of"] = [p.strip().rstrip(".") for p in fields.get("instead of", "").split(";") if p.strip()]
+        fields = entry.pop("fields")
+        entry["why"] = fields.get("why")
+        entry["instead_of"] = [p.strip().rstrip(".") for p in fields.get("instead of", "").split(";") if p.strip()]
         for side in ("mine", "theirs"):
-            decision[side] = _evidence(fields[side]) if side in fields else None
-        decision["produced"] = [p.strip() for p in fields.get("produced", "").split(",") if p.strip()]
-        decision["supersedes"] = fields.get("supersedes")
-        decision["superseded_by"] = fields.get("superseded by")
-        decision["match"] = fields.get("match") or match_code(decision["statement"], decision["date"])
-        out["mutual"].append(decision)
+            entry[side] = _evidence(fields[side]) if side in fields else None
+        entry["produced"] = [p.strip() for p in fields.get("produced", "").split(",") if p.strip()]
+        entry["supersedes"] = fields.get("supersedes")
+        entry["superseded_by"] = fields.get("superseded by")
+        entry["match"] = fields.get("match") or match_code(entry["statement"], entry["date"])
+        out["mutual"].append(entry)
     return out
 
 
@@ -473,17 +483,17 @@ def trim(text, budget):
             if name.lower() not in omitted:
                 omitted.append(name.lower())
 
-    def decisions():
-        return [(item, read_decision(item)) for item in sections.get("Mutual", [])]
+    def mutual():
+        return [(item, read_mutual(item)) for item in sections.get("Mutual", [])]
 
     def strip_sub(prefixes):
-        for item, decision in decisions():
-            if decision:
+        for item, entry in mutual():
+            if entry:
                 item["sub"] = [s for s in item["sub"] if not s.lower().startswith(prefixes)]
 
     def unquote():
         # Keep the pointer to the evidence, drop the words.
-        for item, _ in decisions():
+        for item, _ in mutual():
             kept = []
             for sub in item["sub"]:
                 key = sub.split(":", 1)[0].strip().lower()
@@ -515,14 +525,14 @@ def trim(text, budget):
 
     steps = [
         lambda: keep("History", upcoming, lambda item: item),
-        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),
-        lambda: keep("Mutual", lambda d: d is None or d["status"] != "superseded", read_decision),
+        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_owed),
+        lambda: keep("Mutual", lambda d: d is None or d["status"] != "superseded", read_mutual),
         lambda: strip_sub(("instead of",)),
         lambda: strip_sub(("why", "match")),
         lambda: sections.__setitem__("Who", sections["Who"][:1]) if "Who" in sections else None,
         unquote,
-        lambda: keep("Mutual", lambda d: d is None or d["status"] == "attested", read_decision),
-        lambda: keep("Owed", lambda c: c is None or c["confirmed"], read_commitment),
+        lambda: keep("Mutual", lambda d: d is None or d["status"] == "attested", read_mutual),
+        lambda: keep("Owed", lambda c: c is None or c["confirmed"], read_owed),
         lambda: drop_section("Who"),
         lambda: drop_section("History"),
         lambda: drop_section("Mutual"),
@@ -573,10 +583,10 @@ def _content(lines):
 def merge(kept, fresh):
     """Refresh a kept file with newly produced facts, in place.
 
-    The holder's content is never touched: the Who section, confirmed
-    commitments, every decision, private sections, their own front-matter keys,
+    The holder's content is never touched: the Who section, confirmed Owed
+    entries, every Mutual entry, private sections, their own front-matter keys,
     and any loose text. The program's content is replaced: the defined
-    front-matter keys, History, and unconfirmed commitments. Every line
+    front-matter keys, History, and unconfirmed Owed entries. Every line
     that is not replaced comes back exactly as it was written.
     """
     new = parse(fresh)
@@ -591,24 +601,24 @@ def merge(kept, fresh):
     def has_items(name):
         return any(line.startswith("- ") for line in by_name.get(name, []))
 
-    # --- Mutual: the holder's decisions stay; a program may only add proposals.
-    held = [read_decision({"line": first[2:].strip(), "sub": []}) for first, _ in _items(by_name.get("Mutual", []))
+    # --- Mutual: the holder's entries stay; a program may only add proposals.
+    held = [read_mutual({"line": first[2:].strip(), "sub": []}) for first, _ in _items(by_name.get("Mutual", []))
             if first.startswith("- ")]
     codes = {match_code(d["statement"], d["date"]) for d in held if d}
     d_number = max([int(d["id"][1:]) for d in held if d], default=0)
     renamed, proposals = {}, []
     for first, rest in _items(fresh_sections.get("Mutual", [])):
-        decision = read_decision({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
-        if decision is None or decision["status"] != "proposed" or match_code(decision["statement"], decision["date"]) in codes:
+        entry = read_mutual({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
+        if entry is None or entry["status"] != "proposed" or match_code(entry["statement"], entry["date"]) in codes:
             continue
         d_number += 1
-        renamed[decision["id"]] = "D%d" % d_number
-        proposals += [re.sub(r"^- D\d+", "- " + renamed[decision["id"]], first)] + rest
+        renamed[entry["id"]] = "M%d" % d_number
+        proposals += [re.sub(r"^- M\d+", "- " + renamed[entry["id"]], first)] + rest
 
-    # --- Owed: the holder's commitments stay; what the program found before is replaced by what it finds now.
+    # --- Owed: the holder's entries stay; what the program found before is replaced by what it finds now.
     confirmed_lines, settled, used = [], set(), []
     for first, rest in _items(by_name.get("Owed", [])):
-        entry = read_commitment({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
+        entry = read_owed({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
         if entry is not None and not entry["confirmed"]:
             continue
         confirmed_lines += [first] + rest
@@ -618,17 +628,17 @@ def merge(kept, fresh):
     c_number = max(used, default=0)
     found = []
     for first, rest in _items(fresh_sections.get("Owed", [])):
-        entry = read_commitment({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
+        entry = read_owed({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
         if entry is None or entry["confirmed"]:
             continue  # a program does not confirm on the holder's behalf
         if " ".join(entry["text"].lower().split()) in settled:
             continue  # the holder already has this one, in whatever state they left it
         c_number += 1
-        line = re.sub(r"^- C\d+", "- C%d" % c_number, first)
+        line = re.sub(r"^- O\d+", "- O%d" % c_number, first)
         if entry["from"]:
-            # Point at the decision's new name, or drop the pointer if that decision was not kept.
+            # Point at the Mutual entry's new id, or drop the pointer if that entry was not kept.
             target = renamed.get(entry["from"])
-            line = line.replace("from %s" % entry["from"], "from %s" % target) if target else re.sub(r",? ?from D\d+", "", line)
+            line = line.replace("from %s" % entry["from"], "from %s" % target) if target else re.sub(r",? ?from M\d+", "", line)
         found.append(line)
 
     replacement = {

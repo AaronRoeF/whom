@@ -15,9 +15,12 @@ title: Head of Partnerships
 # Dana Okafor
 
 ## Who
-- Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit. [crm 2026-11-20]
-- We met at the fall meetup in 2024; Sam Rivera introduced us. [notes 2024-10-12]
-- Prefers short emails and decides on calls, not in threads. [notes 2026-03-04]
+- Role: Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit. [crm 2026-11-20]
+- Met: At the fall meetup in 2024; Sam Rivera introduced us. [notes 2024-10-12]
+- Prefers: Short emails. Decides on calls, not in threads. [notes 2026-03-04]
+- Education: Mechanical engineering; still mentors her university's robotics team. [notes 2025-02-11]
+- Interests: Trail running. Restores old motorbikes. [notes 2025-06-08]
+- Topics: Safety standards for humanoid robots; how sponsors measure return. [meeting-notes 2026-11-16]
 
 ## History
 - First contact 2024-10-12, by email. [mail 2024-10-12]
@@ -27,23 +30,23 @@ title: Head of Partnerships
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
 
 ## Owed
-- C1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from D2) [meeting-notes 2026-11-16]
-- C2 They owe: Return the signed order form. (open, from D2) [mail 2026-11-17]
-- C3 I owe: Introduce Dana to our venue lead. (done) [mail 2026-10-02]
+- O1 I owe: Send the sponsor deck and the gold-tier terms. (open, due 2026-11-30, from M2) [meeting-notes 2026-11-16]
+- O2 They owe: Return the signed order form. (open, from M2) [mail 2026-11-17]
+- O3 I owe: Introduce Dana to our venue lead. (done) [mail 2026-10-02]
 
 ## Mutual
-- D1 superseded 2026-09-10: Acme takes the silver sponsorship for 2027 at $25,000.
+- M1 superseded 2026-09-10: Acme takes the silver sponsorship for 2027 at $25,000.
   - why: It fit the budget Acme had approved at the time.
   - mine: "Silver at 25k works for us." [mail 2026-09-09]
   - theirs: "Let's go with silver." [mail 2026-09-10]
-  - superseded by: D2
-- D2 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
+  - superseded by: M2
+- M2 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
   - why: Gold includes the keynote slot Acme asked for, and their budget was raised in November.
   - instead of: staying at silver; waiting for Acme's January board meeting.
   - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - theirs: "Agreed. Gold it is." [mail 2026-11-17]
-  - produced: C1, C2
-  - supersedes: D1
-- D3 proposed 2026-11-20: Dana joins the summit programme committee.
+  - produced: O1, O2
+  - supersedes: M1
+- M3 proposed 2026-11-20: Dana joins the summit programme committee.
   - why: She offered on the call; nothing in writing from either side yet.
   - mine: Raised it on the call. [meeting-notes 2026-11-20]

@@ -19,4 +19,4 @@ purpose: reply to a first email
 - My question of 2026-11-28 has no reply yet. [mail 2026-11-28]
 
 ## Owed
-- C1 I owe: Send the venue floor plan. (open, unconfirmed) [mail 2026-11-28]
+- O1 I owe: Send the venue floor plan. (open, unconfirmed) [mail 2026-11-28]

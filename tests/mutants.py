@@ -27,13 +27,13 @@ MUTANTS = {
         '        if False:\n            say("a record for an unknown'),
     4: ('len(meta.get("candidates") or []) < 2',
         'len(meta.get("candidates") or []) < 0'),
-    5: ('if decision["status"] in ("attested", "superseded") and len(sides) < 2:',
-        'if decision["status"] in ("attested", "superseded") and len(sides) < 0:'),
+    5: ('if entry["status"] in ("attested", "superseded") and len(sides) < 2:',
+        'if entry["status"] in ("attested", "superseded") and len(sides) < 0:'),
     6: ('        if entry is None or entry["confirmed"]:\n            continue  # a program does not confirm',
         '        if entry is None:\n            continue  # a program does not confirm'),
-    7: ('if decision is None or decision["status"] != "proposed" or match_code(',
-        'if decision is None or match_code('),
-    8: ('if decision["status"] == "superseded" and "superseded by" not in fields:',
+    7: ('if entry is None or entry["status"] != "proposed" or match_code(',
+        'if entry is None or match_code('),
+    8: ('if entry["status"] == "superseded" and "superseded by" not in fields:',
         "if False:"),
     9: ('canonical = " ".join(statement.lower().split())',
         'canonical = " ".join(statement.split())'),
@@ -44,11 +44,13 @@ MUTANTS = {
     12: ('            if name.lower() not in omitted:\n                omitted.append(name.lower())',
          '            pass'),
     13: ('        lambda: keep("History", upcoming, lambda item: item),\n'
-         '        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),',
-         '        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_commitment),\n'
+         '        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_owed),',
+         '        lambda: keep("Owed", lambda c: c is None or c["status"] == "open", read_owed),\n'
          '        lambda: keep("History", upcoming, lambda item: item),'),
     14: ('    for key in ("query", "candidates", "budget", "omitted", "purpose"):',
          '    out["everything"] = dict(meta)\n    for key in ("query", "candidates", "budget", "omitted", "purpose"):'),
+    15: ('    match = LABEL.match(text)\n    if match:\n        return {"label": match.group(1)',
+         '    match = LABEL.match(text)\n    if False:\n        return {"label": match.group(1)'),
 }
 
 

@@ -14,9 +14,12 @@ handles: ["@samrivera"]
 # Sam Rivera
 
 ## Who
-- Close friend since university; we shared a flat for two years. [notes 2019-06-01]
-- Introduced me to half the people I now work with, Dana Okafor among them. [notes 2024-10-12]
-- Texts, never emails. Calls on Sundays. [notes 2025-01-05]
+- Relationship: Close friend since university; we shared a flat for two years. [notes 2019-06-01]
+- Related: Introduced me to half the people I now work with, Dana Okafor among them. [notes 2024-10-12]
+- Prefers: Texts, never emails. Calls on Sundays. [notes 2025-01-05]
+- Family: Partner Alex; a daughter, Noor, born in 2023. [texts 2023-04-02]
+- Interests: Sea swimming. Follows the Tour de France every July. [texts 2025-07-06]
+- Topics: Whether to leave consulting; the coast path. [texts 2026-11-23]
 
 ## History
 - First message on record 2017-09-03. [texts 2017-09-03]
@@ -26,15 +29,15 @@ handles: ["@samrivera"]
 - 2026-12-14: Sam's birthday. [contacts 2026-11-28]
 
 ## Owed
-- C1 I owe: Return the tent and both sleeping mats. (open) [texts 2026-09-14]
-- C2 They owe: Send the photos from the lake trip. (open) [texts 2026-09-15]
-- C3 I owe: Be a reference for Sam's flat application. (done) [texts 2026-04-02]
+- O1 I owe: Return the tent and both sleeping mats. (open) [texts 2026-09-14]
+- O2 They owe: Send the photos from the lake trip. (open) [texts 2026-09-15]
+- O3 I owe: Be a reference for Sam's flat application. (done) [texts 2026-04-02]
 
 ## Mutual
-- D1 attested 2026-11-23: We walk the coast path together over the first weekend of May 2027.
+- M1 attested 2026-11-23: We walk the coast path together over the first weekend of May 2027.
   - why: It is the only weekend before summer when neither of us is travelling.
   - instead of: a week in the mountains in June; putting it off another year.
   - mine: [texts 2026-11-23]
   - theirs: [texts 2026-11-23]
-- D2 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
+- M2 proposed 2026-11-23: Sam books the ferry; I book the two nights in between.
   - mine: [texts 2026-11-23]

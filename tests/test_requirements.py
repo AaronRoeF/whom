@@ -52,17 +52,17 @@ name: Dana Okafor
 - Sponsor contact for the 2027 summit. [crm 2026-11-20]
 
 ## Owed
-- C1 I owe: Send the sponsor deck. (open) [mail 2026-11-16]
+- O1 I owe: Send the sponsor deck. (open) [mail 2026-11-16]
 
 ## Mutual
-- D1 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
+- M1 attested 2026-11-17: Acme takes the gold sponsorship for 2027 at $40,000.
   - mine: "Confirming gold at 40k for 2027." [mail 2026-11-16]
   - theirs: "Agreed. Gold it is." [mail 2026-11-17]
 """
 
 # What a program produced on a later day. It holds two things a program may
-# not add (a commitment it marked as confirmed, a decision it marked as
-# attested) beside two it may (an unconfirmed commitment, a proposal).
+# not add (an Owed entry it marked as confirmed, a Mutual entry it marked as
+# attested) beside two it may (an unconfirmed Owed entry, a proposal).
 FRESH = """---
 whom: 0.1
 holder: Riley Chen
@@ -79,18 +79,19 @@ name: Dana Okafor
 - Last contact 2026-12-03, a call. [calendar 2026-12-03]
 
 ## Owed
-- C1 They owe: Send the revised contract. (open) [mail 2026-12-04]
-- C2 They owe: Confirm the headcount. (open, unconfirmed) [mail 2026-12-04]
+- O1 They owe: Send the revised contract. (open) [mail 2026-12-04]
+- O2 They owe: Confirm the headcount. (open, unconfirmed) [mail 2026-12-04]
 
 ## Mutual
-- D1 attested 2026-12-01: Dana joins the programme committee.
+- M1 attested 2026-12-01: Dana joins the programme committee.
   - mine: [mail 2026-12-01]
   - theirs: [mail 2026-12-01]
-- D2 proposed 2026-12-02: The walkthrough moves to January.
+- M2 proposed 2026-12-02: The walkthrough moves to January.
   - mine: [mail 2026-12-02]
 """
 
-PRIVATE = ["## Call log", "## Ideas", "relationship: customer", "tags: [sponsor, summit-2027]",
+PRIVATE = ["## Private", "Under pressure to show results", "Her budget owner leaves in January",
+           "## Call log", "## Ideas", "relationship: customer", "tags: [sponsor, summit-2027]",
            "Keep her copied on anything about the keynote."]
 
 
@@ -129,19 +130,19 @@ class Requirements(unittest.TestCase):
 
     def test_r05_attested_is_rejected_without_evidence_from_both_people(self):
         one_sided = swap(BASE, '  - theirs: "Agreed. Gold it is." [mail 2026-11-17]\n', "")
-        decision = whom.to_json(one_sided)["mutual"][0]
-        self.assertEqual((decision["status"], decision["theirs"]), ("attested", None))
+        entry = whom.to_json(one_sided)["mutual"][0]
+        self.assertEqual((entry["status"], entry["theirs"]), ("attested", None))
         problems = whom.lint(one_sided)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("evidence from both people", problems[0])
 
-    def test_r06_a_refresh_adds_only_unconfirmed_commitments(self):
+    def test_r06_a_refresh_adds_only_unconfirmed_owed_entries(self):
         offered = {c["text"]: c["confirmed"] for c in whom.to_json(FRESH)["owed"]}
         self.assertEqual(offered, {"Send the revised contract.": True, "Confirm the headcount.": False})
         owed = {c["text"]: c["confirmed"] for c in whom.to_json(whom.merge(BASE, FRESH))["owed"]}
         self.assertEqual(owed, {"Send the sponsor deck.": True, "Confirm the headcount.": False})
 
-    def test_r07_a_refresh_adds_only_proposed_decisions(self):
+    def test_r07_a_refresh_adds_only_proposed_mutual_entries(self):
         offered = {d["statement"]: d["status"] for d in whom.to_json(FRESH)["mutual"]}
         self.assertEqual(offered, {"Dana joins the programme committee.": "attested",
                                    "The walkthrough moves to January.": "proposed"})
@@ -149,9 +150,9 @@ class Requirements(unittest.TestCase):
         self.assertEqual(mutual, {"Acme takes the gold sponsorship for 2027 at $40,000.": "attested",
                                   "The walkthrough moves to January.": "proposed"})
 
-    def test_r08_a_superseded_decision_names_its_successor(self):
+    def test_r08_a_superseded_mutual_entry_names_its_successor(self):
         self.assertEqual(whom.to_json(FULL)["mutual"][0]["status"], "superseded")
-        problems = whom.lint(swap(FULL, "  - superseded by: D2\n", ""))
+        problems = whom.lint(swap(FULL, "  - superseded by: M2\n", ""))
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("names its successor", problems[0])
 
@@ -171,9 +172,9 @@ class Requirements(unittest.TestCase):
         own_keys = [line for line in front.splitlines() if line.split(":")[0] in ("relationship", "met", "tags")]
         self.assertEqual(len(own_keys), 3)
         sections = re.split(r"(?m)^## ", body)
-        holders = [s for s in sections if s.split("\n", 1)[0] in ("Who", "Mutual", "Call log", "Ideas")]
-        self.assertEqual(len(holders), 4)
-        confirmed = [line for line in body.splitlines() if line.startswith("- C") and "unconfirmed" not in line]
+        holders = [s for s in sections if s.split("\n", 1)[0] in ("Who", "Mutual", "Private", "Call log", "Ideas")]
+        self.assertEqual(len(holders), 5)
+        confirmed = [line for line in body.splitlines() if line.startswith("- O1 ") and "unconfirmed" not in line]
         self.assertEqual(len(confirmed), 1)
         theirs = own_keys + confirmed + ["Sponsor contact. Keep her copied on anything about the keynote."]
         for section in holders:
@@ -202,7 +203,7 @@ class Requirements(unittest.TestCase):
         self.assertEqual(sorted(after.get("omitted", [])), sorted(gone))
         self.assertEqual(whom.lint(cut), [])
 
-    def test_r13_past_history_is_dropped_before_any_commitment_or_decision(self):
+    def test_r13_past_history_is_dropped_before_any_owed_entry_or_mutual_entry(self):
         before = whom.to_json(FULL)
         self.assertEqual((len(before["history"]), len(before["owed"]), len(before["mutual"])), (5, 3, 3))
         cut = whom.to_json(whom.trim(FULL, len(FULL) - 1))
@@ -211,12 +212,25 @@ class Requirements(unittest.TestCase):
         self.assertEqual((len(cut["owed"]), len(cut["mutual"])), (3, 3))
 
     def test_r14_the_json_view_holds_nothing_absent_from_the_served_record(self):
-        for private in ("Call log", "Ideas", "relationship", "summit-2027", "Keep her copied"):
-            self.assertIn(private, KEPT)
+        private = ("budget owner", "Under pressure", "Call log", "Ideas", "relationship", "summit-2027", "Keep her copied")
+        for text in private:
+            self.assertIn(text, KEPT)
         view = json.dumps(whom.to_json(KEPT))
-        leaked = [p for p in ("Call log", "Ideas", "relationship", "summit-2027", "Keep her copied") if p in view]
+        leaked = [text for text in private if text in view]
         self.assertEqual(leaked, [])
         self.assertEqual(whom.to_json(KEPT), whom.to_json(whom.serve(KEPT)))
+
+    def test_r15_a_who_label_is_reported_whatever_it_is(self):
+        labelled = swap(BASE, "- Sponsor contact for the 2027 summit. [crm 2026-11-20]",
+                        "- Sponsor contact for the 2027 summit. [crm 2026-11-20]\n"
+                        "- Family: Two children. [notes 2025-06-01]\n"
+                        "- Favourite team: The local hockey side. [texts 2026-01-09]")
+        self.assertEqual(whom.lint(labelled), [])
+        who = whom.to_json(labelled)["who"]
+        self.assertEqual([(line["label"], line["text"]) for line in who],
+                         [(None, "Sponsor contact for the 2027 summit."), ("Family", "Two children."),
+                          ("Favourite team", "The local hockey side.")])
+
 
 
 # ---------------------------------------------------------------- README and tests stay in step
