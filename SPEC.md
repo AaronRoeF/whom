@@ -6,6 +6,18 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 [`whom.py`](whom.py) is the executable form of this document. If the two
 disagree, one of them has a bug.
 
+## 0. Why WHOM.md
+
+A person's dealings with someone else are spread across email, chat, texts,
+calendars and notes, and every tool that needs that context rebuilds it from
+the raw records, each in its own way. WHOM.md fixes one small, readable
+shape for it: who the person is to you, your history, what each of you said
+you would do, and what you both settled, each line with its source and date.
+One file serves every tool, a person can read and correct it, and it costs a
+few hundred characters in a prompt. It is meant for keeping your word and
+looking after relationships, and it keeps other people's words and your
+private notes out of what a program is handed.
+
 ## 1. Terms
 
 A WHOM.md **record** is one Markdown document. It describes one person (the
@@ -139,12 +151,21 @@ consumers can rely on them:
 | `Location` | Where they live or work |
 | `Interests` | What they do outside work |
 | `Topics` | What the two talk about, and what the subject cares about |
-| `Prefers` | How they like to communicate and work |
+| `Prefers` | How they like to communicate |
+| `Working with` | What helps when you work with them: who to copy, what to lead with, what to avoid |
+| `Project` | What the two of you are working on |
+| `Reports to` | Who they answer to |
+| `Assistant` | Who helps run their calendar or mail |
+| `Goes by` | The name they use |
 | `Related` | People they are connected to |
 | `Dates` | Birthdays and anniversaries |
 
-Anything sensitive belongs in the Private section of a kept file, not in
-Who (section 11.1).
+A claim MAY contain Markdown links to other WHOM.md files, for example
+`- Met: [Sam Rivera](sam-rivera.whom.md) introduced us. [notes 2024-10-12]`.
+The links make a folder of files a graph of who knows whom.
+
+Notes the holder would not want to share belong in the Private section of a
+kept file, not in Who (section 11.1).
 
 ### 5.2 Dated entries in History
 
@@ -396,9 +417,13 @@ separate notes file and a separate record.
 
 ### 11.1 Private content
 
-A kept file MAY contain a `## Private` section. Anything sensitive goes
-there: health, money, personal trouble, the holder's own assessment of the
-person, anything told in confidence.
+A kept file MAY contain a `## Private` section, for notes the holder would
+not want to share: their own read of a situation, something told to them in
+confidence.
+
+A holder SHOULD keep it light. A file of sensitive facts about people is a
+liability if it leaks. What is truly private is better kept elsewhere, or
+not written down.
 
 ```
 ## Private

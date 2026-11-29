@@ -5,35 +5,46 @@ question for one person, in one Markdown file.
 
 The name is the four sections:
 
-| | Section | Holds |
-|---|---|---|
-| **W** | Who | Who this person is to you: role, how you met, family, interests |
-| **H** | History | What has passed between you, and what is scheduled |
-| **O** | Owed | One-way: what one of you said they will do |
-| **M** | Mutual | Two-way: what both of you attested, and why |
+| Section | Holds |
+|---|---|
+| **W**ho | Who this person is to you: role, how you met, background, family, interests |
+| **H**istory | When and how you have been in touch, and what is on the calendar |
+| **O**wed | One-way commitments: what one of you said they will do |
+| **M**utual | Two-way: what both of you attested, and why |
+
+**Why it exists.** Any tool that acts for you toward another person needs
+the same context, and today each one rebuilds it from raw messages on every
+request: slowly, at a cost, and differently each time. WHOM.md is that
+context built once, small enough to put in any prompt, plain enough to read
+and correct by hand, with a source and a date on every line. It is for
+looking after the people in your life and keeping your word to them, not
+for keeping tabs on anyone.
 
 A WHOM.md file is a distilled record from many sources. A program builds it
-from the places where the relationship happens (mail, chat, text messages,
-calendar, meeting notes, a CRM) and refreshes it as they change.
+from the places where the relationship happens (email, Slack and other chat,
+text messages, calendar, reminders, meeting notes, a CRM) and refreshes it
+on a schedule you set.
 
-It does not replace your contacts. A contact card stores how to reach
-someone. A WHOM.md file records what has happened between you, across every
-channel, with a source and a date on each line.
+It does not replace your contacts, vCard or JSContact. Those store who
+someone is and how to reach them. A WHOM.md file records what has happened
+between you. They fit together: a contact card can link to a person's
+WHOM.md file (vCard `URL`, JSContact `links`), and a WHOM.md header can
+carry the card's `uid`.
 
 ```
- Gmail   Calendar   iMessage   Contacts
-    \       |          |          /
-     +------+-----+----+---------+
-                  |
-              exo-mesh        an example producer
-                  |           resolves every address and
-                  |           number to one person, then
-                  v           writes and refreshes the file
-        dana-okafor.whom.md
-                  |
-     +------------+------------+
-     v            v            v
-    you      mail client     agent
+ Email  Slack  iMessage  Calendar  Reminders  Contacts
+    \     |       |         |          |        /
+     +----+-------+---------+----------+-------+
+                         |
+                    a producer
+                 (exo-mesh is one)
+                         |
+                         v
+           first_name-last_name.whom.md
+                         |
+           +-------------+-------------+
+           v             v             v
+          you       mail client      agent
 ```
 
 [exo-mesh](https://github.com/AaronRoeF/exo-mesh) is one producer: a local
@@ -46,24 +57,29 @@ format.
 
 ## Why use it
 
-- **One record from many sources.** Mail, chat, texts, calendar and notes
-  are distilled into one file per person. A mail client, a meeting-prep
-  script and an agent read that file. None of them re-derives it from raw
-  messages.
+- **One record from many sources.** Email, chat, texts, calendar and notes
+  are distilled into one file per person. An agent reads a few hundred
+  characters instead of re-reading threads, so each request costs fewer
+  tokens, answers sooner, and gets the same answer as the last one.
 - **Checkable.** Every line ends in a source and a date, such as
-  `[mail 2026-11-17]`. A wrong line can be traced to where it came from, and
-  a stale one can be discounted.
-- **Owed and Mutual are kept apart.** Owed is one-way: what one person said
-  they will do. Mutual is two-way: what both attested, each in their own
-  words. A program cannot mark anything attested.
+  `[mail 2026-11-17]`. A model's summary can be wrong, and this is how you
+  or a program find out before acting on it. An old fact can be weighed as
+  old.
+- **It helps you keep your word.** Owed lists what you said you would do
+  for this person and what they said they would do for you, so a promise
+  does not get lost in a thread. Mutual lists what the two of you settled,
+  in both people's words, so neither has to rely on memory.
 - **Extensible.** A Who line takes any label: `Education:`, `Family:`,
   `Interests:`, `Topics:`. Add your own. Nothing else in the format changes.
-- **Private stays private.** Anything under `## Private` never leaves the
-  file: it is not handed to a program and a refresh does not touch it.
+- **Private stays private.** Notes you would not want to share go under
+  `## Private`, which is never handed to a program. Keep it light: a file
+  full of sensitive facts about people is a liability, and what is truly
+  private is better kept somewhere else or not written down.
 - **Editable by hand.** It is Markdown. A refresh rewrites the lines a
   program owns and leaves yours byte for byte.
-- **Small.** A record is cut to a size the caller sets, in a fixed order.
-  The example below is under 900 characters.
+- **Small.** A record is cut to a size the caller sets, so it fits in any
+  prompt and leaves the context window for the task. The example below is
+  under 1,000 characters.
 
 ## What it looks like
 
@@ -84,6 +100,7 @@ org: Acme Robotics
 
 ## Who
 - Role: Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit. [crm 2026-11-20]
+- Met: [Sam Rivera](sam-rivera.whom.md) introduced us at the fall meetup in 2024. [notes 2024-10-12]
 - Interests: Trail running. Restores old motorbikes. [notes 2025-06-08]
 
 ## History
@@ -100,13 +117,27 @@ org: Acme Robotics
   - produced: O1, O2
 ```
 
-A History line that starts with a date later than `as_of` is something
-scheduled. The record holds facts, not advice: a reader works out the next
-step from them.
+`holder` is the person whose file this is: the "I" in `I owe`. `name` is the
+person the file is about. A History line that starts with a date later than
+`as_of` is something scheduled.
 
 More in [`examples/`](examples): the full version of this record, the other
 person's file with the same Mutual entry, a friend, a new contact, and a
 kept file with a Private section.
+
+## Files link into a graph
+
+A line can link to another person's file with an ordinary Markdown link, as
+the `Met:` line above does. Follow the links across a folder of files and
+you have the graph of who knows whom and how:
+
+```
+ riley (holder)
+    |-- dana-okafor.whom.md   Role: sponsor contact
+    |       `-- Met: introduced by --> sam-rivera.whom.md
+    `-- sam-rivera.whom.md    Relationship: close friend
+            `-- Related: introduced me to --> dana-okafor.whom.md
+```
 
 ## Who is extensible
 
@@ -124,13 +155,21 @@ These are common:
 | `Location` | Where they live or work |
 | `Interests` | What they do outside work |
 | `Topics` | What you talk about, and what they care about |
-| `Prefers` | How they like to communicate and work |
+| `Prefers` | How they like to communicate |
+| `Working with` | What helps when you work with them: who to copy, what to lead with, what to avoid |
+| `Project` | What the two of you are working on |
+| `Reports to` | Who they answer to |
+| `Assistant` | Who helps run their calendar or mail |
+| `Goes by` | The name they use |
 | `Related` | People they are connected to |
 | `Dates` | Birthdays and anniversaries |
 
 A reader that does not know a label treats the line as a plain claim.
 
 ## Owed and Mutual
+
+Owed is there so that you keep your word, and know when someone has given
+you theirs.
 
 **Owed is one-way.** An Owed entry is a specific thing one person said,
 explicitly and unequivocally, that they will do.
@@ -171,10 +210,12 @@ The file you keep about a person is the WHOM.md file. There is no second
 file.
 
 - **The four sections** are what programs read.
-- **`## Private` is for anything sensitive:** health, money, personal
-  trouble, your own assessment of the person, anything told in confidence.
-  It is never handed to a program, never in the JSON view, and a refresh
-  never reads or changes it.
+- **`## Private` is for notes you would not want to share:** your own read
+  of a situation, something told to you in confidence. It is never handed
+  to a program, never in the JSON view, and a refresh never reads or changes
+  it. Take care not to build a honeypot: the more sensitive facts about
+  people a file holds, the more harm if it leaks. What is truly private is
+  better kept elsewhere, or not written down.
 - **Anything else is yours too.** Other sections (a call log, ideas) and
   your own front-matter keys stay in the file and are never handed to a
   program. `whom.py serve` shows exactly what a program would get.
@@ -187,16 +228,16 @@ file.
 
 | Choice | You get | It costs |
 |---|---|---|
-| A kept file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale, so every line is dated |
-| Markdown, not JSON | You can read and edit it. About 40% smaller in the examples | A strict line format and a linter, not a standard validator |
+| A kept file, not a live lookup | The same answer each time, fast, and you can correct it | It can go stale. Every line is dated, you decide how often it is refreshed, and a tool such as exo-mesh rebuilds its lines on that schedule |
+| Markdown, not JSON | People can read and edit it. Models read and write it natively, and it is about 40% fewer characters than the same record as JSON | No schema validator, so there is a strict line format and a linter |
 | One file per person, not per thread | Context follows the person across channels | An entry among three people is recorded per person |
 | A source and date on every line | Any claim can be checked | Longer lines |
 | Both people's words for a Mutual entry | Nothing is `attested` on the strength of your own email | Some entries stay `proposed` until their words are on record |
-| Mutual entries replaced, not edited | The history of what was attested | Records grow |
-| Labels in Who, not a schema | Any facet of a person fits without a format change | Readers must tolerate labels they do not know |
+| Mutual entries replaced, not edited | The history of what was attested. What followed from an entry is tracked in Owed: the entry lists the Owed entries it produced, and each is open, done or dropped | Records grow |
+| Labels in Who, not a schema | Any facet of a person fits without a format change. vCard (`X-` properties) and JSContact (vendor-prefixed properties) extend the same way | Readers must tolerate labels they do not know |
 | A named Private section | Sensitive notes live in the same file and cannot be served | You have to put them there |
-| Unknown and ambiguous are answers | A new contact is reported as new | Two more cases to handle |
-| A size budget with a fixed cutting order | The caller sets the size. Open Owed entries and attested Mutual entries go last | The order is a judgement |
+| A tool that cannot tell who you mean says so | Ask about someone with no record and you get `known: false`. Ask for "Dana" when there are two and you get both names back. It never picks one for you | A reader has to handle those two answers |
+| The caller sets the size | A tool says how many characters it can take. The least useful lines are dropped first (old history, finished items) and what you still owe each other is kept until last. The order is fixed, so two tools cut the same way | The order is a judgement |
 | Two tiers | A record with none of the other person's text | A drier record |
 | `unconfirmed` | What you confirmed is kept apart from what a program found | Nothing |
 | Facts, not advice | No suggested next steps in the record. A reader derives them | The record does not tell you what to do |
@@ -209,8 +250,8 @@ happens once, on a date, with evidence. Record it once. Live sources still
 feed the file: a program refreshes the parts it owns.
 
 **Why Markdown, not JSON.** People edit this file by hand. Markdown is also
-smaller: three of the examples are 861, 1,759 and 2,384 characters as
-Markdown, and 1,385, 3,126 and 4,016 as compact JSON. Programs that want
+smaller: three of the examples are 861, 1,777 and 2,405 characters as
+Markdown, and 1,385, 3,144 and 4,037 as compact JSON. Programs that want
 typed fields use the JSON view (`whom.py json`).
 
 ## Requirements

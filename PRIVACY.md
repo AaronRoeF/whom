@@ -19,7 +19,10 @@ programs, so the limits are stated here.
 - Health, finances, personal trouble, or anything else the person would be
   surprised to see handed to a program. Family and interests belong in Who
   when the person told you them freely. Anything sensitive goes under
-  `## Private` in the file you keep, which is never served.
+  `## Private` in the file you keep, which is never served. Keep that
+  section light too: a file full of sensitive facts about people is a
+  honeypot. What is truly private is better kept elsewhere, or not written
+  down.
 - Assessments of character. "Prefers short emails" is useful. A judgement of
   the person is not what this format is for.
 

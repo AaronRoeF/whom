@@ -15,7 +15,7 @@ handles: ["@samrivera"]
 
 ## Who
 - Relationship: Close friend since university; we shared a flat for two years. [notes 2019-06-01]
-- Related: Introduced me to half the people I now work with, Dana Okafor among them. [notes 2024-10-12]
+- Related: Introduced me to [Dana Okafor](dana-okafor.whom.md) and to half the people I now work with. [notes 2024-10-12]
 - Prefers: Texts, never emails. Calls on Sundays. [notes 2025-01-05]
 - Family: Partner Alex; a daughter, Noor, born in 2023. [texts 2023-04-02]
 - Interests: Sea swimming. Follows the Tour de France every July. [texts 2025-07-06]

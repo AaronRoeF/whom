@@ -20,7 +20,7 @@ Sponsor contact. Keep her copied on anything about the keynote.
 
 ## Who
 - Role: Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit. [crm 2026-11-20]
-- Met: At the fall meetup in 2024; Sam Rivera introduced us. [notes 2024-10-12]
+- Met: [Sam Rivera](sam-rivera.whom.md) introduced us at the fall meetup in 2024. [notes 2024-10-12]
 - Interests: Trail running. Restores old motorbikes. [notes 2025-06-08]
 
 ## History
