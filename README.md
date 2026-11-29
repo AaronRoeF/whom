@@ -233,12 +233,12 @@ explicitly and unequivocally, that they will do.
 
 | Said | Open? | Why |
 |---|---|---|
-| "I'll send the deck by Friday." | Yes | First person, specific, no hedge |
-| "We will refund the March invoice." | Yes | Speaking for their own side, specific |
-| "I'll try to get you the deck this week." | No | Hedged |
-| "If legal signs off, we'll sponsor." | No | Conditional |
-| "Can you send the deck?" | No | A request. The person asked has said nothing |
-| "It would be great to see the deck." | No | A wish |
+| "I'll introduce you to two angels who back health software." | Yes | First person, specific, no hedge |
+| "I'll send you the signed contract on Friday." | Yes | Specific, with a date |
+| "I'll try to make some intros." | No | Hedged |
+| "If your round closes, I'll introduce you to our CFO." | No | Conditional |
+| "Can you introduce me to Omar?" | No | A request. The person asked has said nothing |
+| "It would be great to meet some angels." | No | A wish |
 | "We should get coffee sometime." | No | No specific action |
 | No reply to your question | No | Silence is not a promise to answer |
 
@@ -255,20 +255,22 @@ words are the evidence.
 
 | Said | Mutual? | Why |
 |---|---|---|
-| A: "Confirming gold at 40k for 2027." B: "Agreed. Gold it is." | Yes | Both said it, about the same thing |
-| A: "Let's lock June 3 for the launch." B: "Yes. June 3 is locked on our side." | Yes | Both said it |
-| A: "Confirming gold at 40k." B has not replied | No | Only one of you has said it. Recorded as `proposed` |
-| A: "Gold at 40k?" B: "Sounds good in principle, let me check with finance." | No | B did not agree |
-| B: "Agreed, subject to contract." | No | Conditional |
-| B reacts with a thumbs-up to a message that made three proposals | No | Unclear which one |
-| Both: "Let's discuss gold next week." | No | Both said only that they will talk |
-| Your meeting notes say "we agreed on gold" | No | One person's account. `proposed` until their words are on record |
+| A: "Let's do a monthly call until your seed round closes." B: "Yes, monthly works." | Yes | Both said it, about the same thing |
+| A: "Dry run of your board deck on 8 December?" B: "Locked." | Yes | Both said it |
+| A: "Monthly calls until the round closes?" B has not replied | No | Only one of you has said it. Recorded as `proposed` |
+| B: "Sounds good, let me check with my cofounder." | No | B did not agree |
+| B: "Yes, as long as it's after the board meeting." | No | Conditional |
+| B reacts with a thumbs-up to a message that suggested three times | No | Unclear which one |
+| Both: "Let's talk about pricing next week." | No | Both said only that they will talk |
+| Your notes say "we agreed to monthly calls" | No | One person's account. `proposed` until their words are on record |
 
 A Mutual entry can be marked `done` when what you agreed has happened.
 
 Each Mutual entry has a match code. It is a short hash of the agreed
 statement and its date, which two people can compare to check they recorded
 the same thing.
+
+When in doubt, leave it out.
 
 A program may add an Open line it finds only if the text meets the
 definition, and must mark it `unconfirmed` until you confirm it. A program
