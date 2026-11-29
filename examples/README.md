@@ -4,7 +4,8 @@ Every person and company here is invented.
 
 | File | What it shows |
 |---|---|
-| [maya-torres.whom.md](maya-torres.whom.md) | The README's example: a friend asking for startup advice. Who lines for the company, a `Kept:` introduction, a scheduled board meeting, a `Next:` line, an introduction still Open, and a Mutual entry. |
+| [maya-torres.whom.md](maya-torres.whom.md) | The README's example: a friend asking for startup advice. Who lines for the company, a `Kept:` introduction, a scheduled board meeting, a `Next:` line, an introduction still Open, links to two other files, and a Mutual entry. |
+| [omar-haddad.whom.md](omar-haddad.whom.md) | The other end of an introduction: a `Related:` line that links back to Maya, and the introduction in the log. |
 | [dana-okafor.whom.md](dana-okafor.whom.md) | A full record: all four sections, labelled Who lines, an interaction log, a `Next:` line, an Open line marked `done`, a superseded Mutual entry, a proposed one, quotes as evidence. Riley's view of Dana. |
 | [riley-chen.whom.md](riley-chen.whom.md) | Dana's view of Riley. Different notes, mirrored Open lines, and the same gold-sponsorship Mutual entry with the same match code. |
 | [dana-okafor.small.whom.md](dana-okafor.small.whom.md) | The first record after `whom.py trim --max-chars 900`. |

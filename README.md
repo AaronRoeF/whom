@@ -65,31 +65,36 @@ format.
 
 ## Why use it
 
-- **One file from many sources.** Email, chat, texts, calendar and notes
-  are distilled into one file per person. An agent reads a few hundred
+- **You keep your word.** Open lists what you said you will do for this
+  person, and what they said they will do for you, until it is done. An
+  introduction you promised does not get lost in a thread. Mutual lists what
+  you have agreed together, with each person's own words as the evidence, so
+  neither of you has to rely on memory.
+- **You remember who they are.** Who holds what matters about the person:
+  their company, their family, what you talked about last. A line takes any
+  label, such as `Company:`, `Family:`, `Interests:` or `Topics:`. Add your
+  own. Nothing else in the format changes.
+- **Your files form a graph.** A line can link to another person's file.
+  Follow the links and you see who introduced you to whom, and whom you have
+  introduced to each other. The introductions you make are the edges you
+  most want to keep.
+- **One file from many sources.** Email, chat, texts, calendar and notes are
+  distilled into one file per person. An agent reads a few hundred
   characters instead of re-reading threads, so each request costs fewer
   tokens, answers sooner, and gets the same answer as the last one.
 - **Checkable.** Every line ends in a source and a date, such as
-  `[mail 2026-11-17]`. A model's summary can be wrong, and this is how you
-  or a program find out before acting on it. An old fact can be weighed as
-  old.
-- **It helps you keep your word.** Open lists what you said you will do for
-  this person, and what they said they will do for you, until it is done.
-  A promise does not get lost in a thread. Mutual lists what you have
-  agreed together, with each person's own words as the evidence, so neither
-  of you has to rely on memory.
-- **Extensible.** A Who line takes any label: `Education:`, `Family:`,
-  `Interests:`, `Topics:`. Add your own. Nothing else in the format changes.
+  `[mail 2026-11-17]`. A model's summary can be wrong, and this is how you or
+  a program find out before acting on it. An old fact can be weighed as old.
+- **Editable by hand.** It is Markdown. A refresh rewrites the lines a
+  program owns and leaves yours byte for byte. The one exception is an Open
+  line you marked `done` or `dropped`, which it files in History for you.
 - **Private stays private.** Notes you would not want to share go under
   `## Private`, which is never handed to a program. Keep it light: a file
   full of sensitive facts about people is a liability, and what is truly
   private is better kept somewhere else or not written down.
-- **Editable by hand.** It is Markdown. A refresh rewrites the lines a
-  program owns and leaves yours byte for byte. The one exception is an Open
-  line you marked `done` or `dropped`, which it files in History for you.
 - **Small.** A record is what a program is handed. It is cut to a size the
-  caller sets, so it fits in any prompt and leaves the context window for
-  the task. The example below is about 1,300 characters.
+  caller sets, so it fits in any prompt and leaves room for the task. The
+  example below is about 1,400 characters.
 
 ## What it looks like
 
@@ -111,7 +116,7 @@ title: Founder
 # Maya Torres
 
 ## Who
-- Relationship: Friend since university. Asks me for advice on Fernlight, her startup. [notes 2025-03-02]
+- Relationship: Friend since university, through [Sam Rivera](sam-rivera.whom.md). Asks me for advice on Fernlight, her startup. [notes 2025-03-02]
 - Company: Fernlight makes scheduling software for small clinics. Four people; raised a pre-seed round in June. [mail 2026-06-14]
 - Family: Partner Dev; twin boys, born in 2024. [texts 2024-05-20]
 - Topics: Pricing for clinic chains; whether to hire a head of sales first. [notes 2026-11-21]
@@ -119,7 +124,7 @@ title: Founder
 ## History
 - Last contact 2026-11-21, a call about pricing. [calendar 2026-11-21]
 - We talk every few weeks, mostly by text. [texts 2026-11-28]
-- Kept: Introduce Maya to a clinic operator I know. [mail 2026-09-30]
+- Kept: Introduce Maya to [Omar Haddad](omar-haddad.whom.md), who runs a clinic group. [mail 2026-09-30]
 - Next: Send the angel intros when Maya's blurb arrives. (unconfirmed) [suggested 2026-11-28]
 - 2026-12-10: Fernlight board meeting. [texts 2026-11-21]
 
@@ -164,16 +169,21 @@ you do not want a log, leave it out.
 ## Files link into a graph
 
 A line can link to another person's file with an ordinary Markdown link, as
-the `Met:` line above does. Follow the links across a folder of files and
-you have the graph of who knows whom and how:
+the `Relationship:` and `Kept:` lines above do. Follow the links across a
+folder of files and you have the graph of who knows whom, and of the
+introductions you have made:
 
 ```
  riley (owner)
-    |-- dana-okafor.whom.md   Role: sponsor contact
-    |       `-- Met: introduced by --> sam-rivera.whom.md
-    `-- sam-rivera.whom.md    Relationship: close friend
-            `-- Related: introduced me to --> dana-okafor.whom.md
+    |-- maya-torres.whom.md    Relationship: friend, through Sam
+    |      |-- Kept: introduced to --> omar-haddad.whom.md
+    |      `-- Open: will introduce to two angel investors
+    |-- omar-haddad.whom.md    Related: I introduced him to Maya
+    `-- sam-rivera.whom.md     Relationship: close friend
 ```
+
+An introduction you have promised and not made yet has no link. Add the link
+when you know who it is to.
 
 ## Who is extensible
 

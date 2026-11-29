@@ -15,7 +15,7 @@ title: Founder
 # Maya Torres
 
 ## Who
-- Relationship: Friend since university. Asks me for advice on Fernlight, her startup. [notes 2025-03-02]
+- Relationship: Friend since university, through [Sam Rivera](sam-rivera.whom.md). Asks me for advice on Fernlight, her startup. [notes 2025-03-02]
 - Company: Fernlight makes scheduling software for small clinics. Four people; raised a pre-seed round in June. [mail 2026-06-14]
 - Family: Partner Dev; twin boys, born in 2024. [texts 2024-05-20]
 - Topics: Pricing for clinic chains; whether to hire a head of sales first. [notes 2026-11-21]
@@ -23,7 +23,7 @@ title: Founder
 ## History
 - Last contact 2026-11-21, a call about pricing. [calendar 2026-11-21]
 - We talk every few weeks, mostly by text. [texts 2026-11-28]
-- Kept: Introduce Maya to a clinic operator I know. [mail 2026-09-30]
+- Kept: Introduce Maya to [Omar Haddad](omar-haddad.whom.md), who runs a clinic group. [mail 2026-09-30]
 - Next: Send the angel intros when Maya's blurb arrives. (unconfirmed) [suggested 2026-11-28]
 - 2026-12-10: Fernlight board meeting. [texts 2026-11-21]
 
