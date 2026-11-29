@@ -375,7 +375,7 @@ drops material in this order and stops as soon as the record fits:
 12. The Mutual section.
 13. The Owed section.
 14. Every front-matter key except `whom`, `holder`, `as_of`, `known`,
-    `identity`, `tier`, `name`, `query`, `budget` and `omitted`.
+    `identity`, `tier`, `name`, `query`, `candidates`, `budget` and `omitted`.
 
 The producer MUST set `budget` to N and MUST list in `omitted` every section
 it dropped whole. A section that is absent and not listed in `omitted` means

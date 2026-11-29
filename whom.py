@@ -30,7 +30,8 @@ DEFINED_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", 
 # Of those, the ones a program rewrites when it refreshes a kept file.
 PROGRAM_KEYS = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "emails", "phones", "handles",
                 "org", "title", "purpose")
-HEADER_FLOOR = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "query", "budget", "omitted")
+HEADER_FLOOR = ("whom", "holder", "as_of", "known", "identity", "tier", "name", "query", "candidates", "budget",
+                "omitted")
 
 DATE = r"\d{4}-\d{2}-\d{2}"
 TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
@@ -426,7 +427,20 @@ def _meta_line(key, value):
         value = "true" if value else "false"
     elif isinstance(value, list):
         value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^\+|^@", v) else v for v in value) + "]"
+    elif isinstance(value, str) and _scalar(value) != value:
+        # A string that would read back as something else (digits, true, a quoted string) is quoted.
+        value = '"%s"' % value
     return "%s: %s" % (key, value)
+
+
+def render(record):
+    """Write a parsed record (the dict `parse` returns) as WHOM.md text: the four sections, in order."""
+    return _render(record)
+
+
+def body(text):
+    """Everything after the front matter, as one string."""
+    return _body(text)
 
 
 def _render(record):

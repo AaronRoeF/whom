@@ -80,6 +80,13 @@ class JsonView(unittest.TestCase):
         self.assertGreater(scheduled["date"], self.view["as_of"])  # later than the record: upcoming
         self.assertNotIn("next", self.view)
 
+    def test_a_string_that_looks_like_a_number_stays_a_string_when_written_back(self):
+        record = read("unknown.whom.md").replace("query: lee@northwind.example", 'query: "5550100"')
+        self.assertEqual(whom.to_json(record)["query"], "5550100")
+        for written in (whom.serve(record), whom.trim(record, 5000), whom.render(whom.parse(record))):
+            self.assertEqual(whom.to_json(written)["query"], "5550100")
+        self.assertEqual(whom.body(record).strip().splitlines()[0], "# Unknown")
+
     def test_unknown_and_ambiguous_are_answers(self):
         unknown = whom.to_json(read("unknown.whom.md"))
         self.assertEqual((unknown["known"], unknown["identity"], unknown["query"]), (False, "unknown", "lee@northwind.example"))
@@ -185,6 +192,12 @@ class Budget(unittest.TestCase):
     def test_left_out_is_distinguishable_from_nothing_there(self):
         cut = whom.parse(whom.trim(FULL, 600))
         self.assertEqual(sorted(cut["meta"]["omitted"]), ["history", "mutual", "who"])
+
+    def test_an_unknown_or_ambiguous_answer_survives_any_budget(self):
+        for name in ("unknown.whom.md", "ambiguous.whom.md"):
+            floor = whom.trim(read(name), 10)
+            self.assertEqual(whom.lint(floor), [], name)
+        self.assertEqual(len(whom.to_json(whom.trim(read("ambiguous.whom.md"), 10))["candidates"]), 2)
 
     def test_the_floor_still_says_who_it_is_about(self):
         floor = whom.to_json(whom.trim(FULL, 10))
