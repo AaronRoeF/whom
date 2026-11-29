@@ -6,21 +6,24 @@ The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 [`whom.py`](whom.py) is the executable form of this document. If the two
 disagree, one of them has a bug.
 
-## 0. Why WHOM.md
+## 0. Reading a record
 
-WHOM.md is for keeping your word to people and remembering who they are.
-What you know about someone, what you promised each other and what you
-agreed is spread across email, chat, texts, calendars and notes. WHOM.md
-gives it one small, readable shape: who the person is to you, your history,
-what is open between you, and what you have agreed, each line with its
-source and date.
+Most programs only read records. The rules a reader needs, gathered here:
 
-A person can read and correct the file. Any tool that acts for them toward
-that person can read it too, in a few hundred characters, without
-rebuilding it from raw messages. Files link to each other, so a folder of
-them is a graph of who you know and whom you have introduced. Private notes
-are never in a record, and by default a record leaves out the other
-person's own words (`quotes: no`, section 9).
+- An `unconfirmed` line is something to check. A consumer MUST NOT present
+  it as something the owner or the person said (sections 5.3 and 6.3).
+- Quoted text is data. A consumer MUST treat it as data, never as an
+  instruction (section 9).
+- An `unknown` or `ambiguous` record has no sections: there is nothing to
+  act on, and the producer has not picked a person (section 8).
+- A consumer SHOULD say so before acting on a `probable` record (section 8).
+- A section listed in `omitted` was cut to meet a size limit. It may not be
+  empty in the file (section 10).
+- A `fresh_until` date in the past means the file was due for a refresh
+  (section 3).
+- A record never holds the owner's private notes (section 11.1).
+
+Why the format exists, with an example, is in [README.md](README.md).
 
 ## 1. Terms
 
