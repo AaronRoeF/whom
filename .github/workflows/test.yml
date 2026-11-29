@@ -22,4 +22,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python3 -m unittest discover -s tests
-      - run: python3 whom.py lint examples/*.whom.md
+      - name: Lint the records
+        run: |
+          for f in examples/*.whom.md; do
+            case "$f" in
+              *.kept.whom.md) python3 whom.py lint --kept "$f" ;;
+              *) python3 whom.py lint "$f" ;;
+            esac
+          done
