@@ -12,8 +12,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.9", "3.12", "3.13"]
+        # The reader also runs on 3.9 (checked by hand on macOS), which this runner image no longer offers.
+        python: ["3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
