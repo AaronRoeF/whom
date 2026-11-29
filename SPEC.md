@@ -19,8 +19,8 @@ A person can read and correct the file. Any tool that acts for them toward
 that person can read it too, in a few hundred characters, without
 rebuilding it from raw messages. Files link to each other, so a folder of
 them is a graph of who you know and whom you have introduced. Private notes
-are never in a record, and the other person's own words are left out unless
-the owner sets `quotes: yes`.
+are never in a record, and by default a record leaves out the other
+person's own words (`quotes: no`, section 9).
 
 ## 1. Terms
 
