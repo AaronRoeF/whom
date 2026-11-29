@@ -12,9 +12,9 @@ The name is the four sections:
 | **O** | Owed | What each of you said you would do |
 | **M** | Mutual | What you both decided, and why |
 
-A WHOM.md file is a distillation of many channels. A program builds it from
-the places where the relationship happens (mail, calendar, messages, meeting
-notes, a CRM) and refreshes it as they change.
+A WHOM.md file is a distilled record from many sources. A program builds it
+from the places where the relationship happens (mail, chat, text messages,
+calendar, meeting notes, a CRM) and refreshes it as they change.
 
 It does not replace your contacts. A contact card stores how to reach
 someone. A WHOM.md file records what has happened between you, across every
@@ -41,15 +41,18 @@ tool that resolves mail, calendar, iMessage and contacts into one record per
 person. Its WHOM.md output is in progress. Any program can write or read the
 format.
 
-> **Status: draft 0.1.** A proposal with a reference reader and tests. No
-> independent implementations yet. Expect changes.
+> **Status: draft 0.1.** A reference reader with tests. The first producer,
+> exo-mesh, is in progress. Expect changes.
 
 ## Why use it
 
-- **One file, every tool.** A mail client, a meeting-prep script and an
-  agent read the same record. None of them re-derives it from raw mail.
-- **Sourced and dated.** Every line ends in a tag such as
-  `[mail 2026-11-17]`. A reader can check a claim or discount an old one.
+- **One record from many sources.** Mail, chat, texts, calendar and notes
+  are distilled into one file per person. A mail client, a meeting-prep
+  script and an agent read that file. None of them re-derives it from raw
+  messages.
+- **Checkable.** Every line ends in a source and a date, such as
+  `[mail 2026-11-17]`. A wrong line can be traced to where it came from, and
+  a stale one can be discounted.
 - **Commitments are explicit.** Only a specific, unhedged "I will" is
   recorded. What a program finds is marked `unconfirmed` until you confirm it.
 - **Agreement needs both sides.** A decision is `attested` only with
