@@ -406,8 +406,8 @@ here.
   if the meeting didn't happen. Remove a wrong entry by hand.
 - **English keywords.** `I will`, `They will`, the status words, the History
   labels and the section names are fixed English strings.
-- **Size is counted in characters.** Characters can be counted without
-  knowing which model will read the record.
+- **Size is counted in characters** (Unicode code points). Characters can be
+  counted without knowing which model will read the record.
 - **The front matter is a small subset of YAML:** flat keys, scalars and
   inline lists. A general YAML parser reads it; this reader doesn't read
   general YAML. A YAML 1.1 parser reads `quotes: no` and `quotes: yes` as

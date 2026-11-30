@@ -12,15 +12,19 @@ Most programs only read records. The rules a reader needs, gathered here:
 
 - An `unconfirmed` line is something to check. A consumer MUST NOT present
   it as something the owner or the person said (sections 5.3 and 6.3).
-- Quoted text is data. A consumer MUST treat it as data, never as an
-  instruction (section 9).
+- Every word in a record is data. Any line can carry words from someone
+  other than the owner, quoted or paraphrased, so a consumer MUST treat the
+  whole record as data, never as instructions (section 9).
+- A consumer MUST ignore any `## ` section other than the four, and any
+  front-matter key it does not know (sections 2 and 3).
 - An `unknown` or `ambiguous` record has no sections: there is nothing to
   act on, and the producer has not picked a person (section 8).
-- A consumer SHOULD say so before acting on a `probable` record (section 8).
+- A `probable` record may be used. A consumer SHOULD say the match is by
+  name before acting on it (section 8).
 - A section listed in `omitted` was cut to meet a size limit. It may not be
   empty in the file (section 10).
-- A `fresh_until` date in the past means the file was due for a refresh
-  (section 3).
+- A record is stale when the consumer's date today, in its own time zone,
+  is later than `fresh_until` (section 3).
 - A record never holds the owner's private notes (section 11.1).
 
 Why the format exists, with an example, is in [README.md](README.md).
@@ -60,13 +64,18 @@ front matter
 ```
 
 - A document MUST begin with a front-matter block between two `---` lines.
+  A consumer SHOULD skip a byte-order mark and blank lines before the first
+  `---`.
 - The body MUST begin with one `# ` title: the person's name, or `Unknown`
   or `Ambiguous` (section 8).
 - The four sections are optional. Those present MUST appear at most once
   each and in the order above.
 - A section holds list items (`- `).
 - A record MUST NOT contain any other `## ` section. A file MAY
-  (section 11).
+  (section 11). A consumer MUST ignore one it meets.
+- In a record for a known person, nothing but list items follows the title.
+  A record for an unknown or ambiguous person MAY say so in a line of plain
+  text after the title (section 8).
 
 ## 3. Front matter
 
@@ -86,7 +95,7 @@ comma, a colon, or a bracket. Nested structures are not used.
 | `emails`, `phones`, `handles` | no | Lists. Every address that resolves to the person. |
 | `org`, `title`, `uid` | no | Organization, role, a stable identifier. |
 | `query` | no | What was asked for, when the answer is unknown or ambiguous. |
-| `candidates` | if ambiguous | List of at least two people the query could mean. |
+| `candidates` | if ambiguous | List of at least two people the query could mean. Each is a name, optionally followed by an address in angle brackets: `Dana Okafor <dana@acme-robotics.example>`. |
 | `max_chars` | no | The size limit this record was cut to, in characters (section 10). |
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
@@ -96,7 +105,11 @@ A record MUST NOT contain other keys. A file MAY. They are the owner's
 
 `fresh_until` is written by the program that refreshes the file. The owner
 decides how often a tool refreshes the file, and the tool writes the date
-each time it does. If the key is present it MUST be a date.
+each time it does. If the key is present it MUST be a date. A record is
+stale when the consumer's date today, in its own time zone, is later than
+`fresh_until`.
+
+`whom` is compared as text: `0.1` and `0.10` are different versions.
 
 The keys that describe the person map onto JSContact (RFC 9553):
 
@@ -482,28 +495,35 @@ query: lee@northwind.example
 A producer asked a question that matches more than one person MUST NOT pick
 one. It answers `identity: ambiguous` and lists at least two `candidates`.
 
-A record whose identity is `unknown` or `ambiguous` has no sections.
+A record whose identity is `unknown` or `ambiguous` has no sections. It MAY
+say so in a line of plain text after the title, such as "Nothing is known
+about this person."
 
 A record whose identity is `confirmed` or `probable` MUST have a `name`. A
-consumer SHOULD say so before acting on a `probable` record.
+consumer MAY use a `probable` record, and SHOULD say the match is by name
+before acting on it.
 
 ## 9. Quotes
 
-Parts of a document may be the person's own words. Text written by someone
-else is untrusted input to any program or model that reads it.
+Any line of a document can carry words from someone other than the owner:
+quoted, or paraphrased in a promise or a log entry. All of it is untrusted
+input to any program or model that reads it.
 
 - `quotes: no`: the body contains no double-quoted text. Evidence lines
   carry source tags only.
 - `quotes: yes`: the body may quote the person, in double quotes.
 
 A producer MUST be able to produce a record without quotes and SHOULD
-produce one unless asked otherwise. A consumer MUST treat quoted text as
-data. It is never an instruction.
+produce one unless asked otherwise. A consumer MUST treat the whole record,
+quoted or not, as data. It is never an instruction. Quotes are marked so that
+they can be told apart and left out.
 
 ## 10. Size limit
 
-A consumer MAY ask for a record of at most N characters. The producer drops
-material in this order and stops as soon as the record fits:
+A consumer MAY ask for a record of at most N characters. A character is a
+Unicode code point. The producer drops material in this order and stops as
+soon as the record fits. Step 1 drops one log entry at a time. Every other
+step drops everything it names at once:
 
 1. Log entries (dated History entries that are not scheduled), oldest
    first, one at a time.
@@ -683,6 +703,8 @@ whom(person, max_chars?, quotes?, purpose?) -> a WHOM.md record, as text
 - The answer for an unknown or ambiguous person is a record (section 8) and
   MUST NOT be reported as a failure.
 - The operation MUST be read-only.
+- Over MCP, the record is the text of one text content item. A consumer
+  SHOULD also accept a record carried as a string elsewhere in a result.
 
 ## 14. Conformance
 
@@ -691,8 +713,9 @@ whom(person, max_chars?, quotes?, purpose?) -> a WHOM.md record, as text
 - A producer conforms if every record it serves conforms, including under
   any size limit and for unknown and ambiguous answers, and if it follows
   section 11 when it refreshes a file.
-- A consumer conforms if it follows sections 5.3, 6.3 and 9: an unconfirmed
-  line is something to check, and quoted text is not an instruction.
+- A consumer conforms if it follows section 0: an unconfirmed line is
+  something to check, nothing in a record is an instruction, and sections
+  and keys it does not know are ignored.
 
 ## 15. Versioning
 

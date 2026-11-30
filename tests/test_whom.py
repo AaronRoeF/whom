@@ -370,6 +370,28 @@ class FrontMatterQuoting(unittest.TestCase):
             self.assertEqual(whom.lint(text), [])
 
 
+class ReadingEdges(unittest.TestCase):
+    """What an independent reader asked about: leading bytes, and text outside the sections."""
+
+    def test_a_byte_order_mark_or_blank_lines_before_the_front_matter_are_skipped(self):
+        text = slurp(os.path.join(ROOT, "examples", "unknown.whom.md"))
+        self.assertEqual(whom.lint(text), [])  # precondition: the example conforms as it is
+        self.assertEqual(whom.lint("\ufeff" + text), [])
+        self.assertEqual(whom.lint("\n\n" + text), [])
+
+    def test_a_record_for_a_known_person_holds_no_text_outside_its_sections(self):
+        text = slurp(os.path.join(ROOT, "examples", "maya-torres.whom.md"))
+        self.assertEqual(whom.lint(text), [])  # precondition
+        stray = text.replace("# Maya Torres\n", "# Maya Torres\n\nA stray note.\n")
+        self.assertTrue(whom.lint(stray))
+        self.assertEqual(whom.lint(stray, file=True), [])  # in the owner's file it is the owner's own text
+
+    def test_an_unknown_record_may_say_so_in_words(self):
+        text = slurp(os.path.join(ROOT, "examples", "unknown.whom.md"))
+        self.assertIn("Nothing is known about this person.", text)  # precondition
+        self.assertEqual(whom.lint(text), [])
+
+
 class Labels(unittest.TestCase):
     """Labels start Who and History lines, and `(unconfirmed)` may close either."""
 
