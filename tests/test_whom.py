@@ -356,6 +356,20 @@ class Rules(unittest.TestCase):
         self.assertEqual(len(whom.lint("# Just a note\n")), 1)
 
 
+class FrontMatterQuoting(unittest.TestCase):
+    """SPEC section 3: quote a string or a list item if it contains a comma, a colon, or a bracket."""
+
+    def test_a_string_with_a_comma_colon_or_bracket_is_written_quoted_and_reads_back_the_same(self):
+        for value in ("Acme, Inc.", "Ops: West", "Fernlight [beta]"):
+            record = whom.parse(slurp(os.path.join(ROOT, "examples", "maya-torres.whom.md")))
+            self.assertNotIn('"', value)  # precondition: the value carries no quotes of its own
+            record["meta"]["org"] = value
+            text = whom.render(record)
+            self.assertIn('org: "%s"' % value, text)
+            self.assertEqual(whom.parse(text)["meta"]["org"], value)
+            self.assertEqual(whom.lint(text), [])
+
+
 class Labels(unittest.TestCase):
     """Labels start Who and History lines, and `(unconfirmed)` may close either."""
 

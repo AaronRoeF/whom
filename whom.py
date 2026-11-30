@@ -475,8 +475,9 @@ def _meta_line(key, value):
         value = "true" if value else "false"
     elif isinstance(value, list):
         value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^\+|^@", v) else v for v in value) + "]"
-    elif isinstance(value, str) and _scalar(value) != value:
-        # A string that would read back as something else (digits, true, a quoted string) is quoted.
+    elif isinstance(value, str) and (_scalar(value) != value or re.search(r"[,:\[\]]", value)):
+        # Quoted: a string that would read back as something else (digits, true, a quoted string),
+        # and one that holds a comma, a colon or a bracket (SPEC section 3).
         value = '"%s"' % value
     return "%s: %s" % (key, value)
 
