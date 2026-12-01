@@ -34,9 +34,10 @@ LIST_KEYS = {"emails", "phones", "handles", "candidates", "omitted"}
 # Front-matter keys the format defines. Any other key in a file is the owner's own.
 DEFINED_KEYS = ("whom", "owner", "as_of", "fresh_until", "identity", "quotes", "name", "emails", "phones", "handles",
                 "org", "title", "uid", "query", "candidates", "max_chars", "omitted", "purpose")
-# Of those, the ones a program rewrites when it refreshes a file.
-PROGRAM_KEYS = ("whom", "owner", "as_of", "fresh_until", "identity", "quotes", "name", "emails", "phones", "handles",
-                "org", "title", "purpose")
+# Of those, the person keys: the ones that describe the person. One a file holds is the owner's.
+PERSON_KEYS = ("name", "emails", "phones", "handles", "org", "title", "uid")
+# The bookkeeping keys a program rewrites when it refreshes a file. `owner` is not one: a refresh never changes it.
+PROGRAM_KEYS = ("whom", "as_of", "fresh_until", "identity", "quotes", "purpose")
 HEADER_FLOOR = ("whom", "owner", "as_of", "identity", "quotes", "name", "query", "candidates", "max_chars", "omitted")
 
 DATE = r"\d{4}-\d{2}-\d{2}"
@@ -433,14 +434,13 @@ def to_json(text):
     """The JSON view of a record. Holds everything the format defines, and nothing private."""
     record = parse(text)
     meta, sections = record["meta"], record["sections"]
-    person_keys = ("name", "emails", "phones", "handles", "org", "title", "uid")
     out = {
         "whom": str(meta.get("whom")),
         "owner": meta.get("owner"),
         "as_of": meta.get("as_of"),
         "identity": meta.get("identity"),
         "quotes": meta.get("quotes"),
-        "person": {k: meta[k] for k in person_keys if k in meta},
+        "person": {k: meta[k] for k in PERSON_KEYS if k in meta},
     }
     for key in ("fresh_until", "query", "candidates", "max_chars", "omitted", "purpose"):
         if key in meta:
@@ -661,16 +661,41 @@ def _read(first, reader):
     return reader({"line": first[2:].strip(), "sub": []}) if first.startswith("- ") else None
 
 
+def _difference(key, held, fresh):
+    """What a refresh reports when the fresh value of a person key differs from the one the file holds.
+
+    None when it does not differ. A list key differs when the fresh record
+    lists an item the file does not. Case and white space do not count.
+    """
+    if key in LIST_KEYS:
+        held, fresh = [value if isinstance(value, list) else [value] for value in (held, fresh)]
+        listed, extra = {_same(str(item)) for item in held}, []
+        for item in fresh:
+            if _same(str(item)) and _same(str(item)) not in listed:
+                listed.add(_same(str(item)))
+                extra.append(str(item))
+        return "%s may also include %s" % (key, ", ".join(extra)) if extra else None
+    held, fresh = [", ".join(map(str, value)) if isinstance(value, list) else str(value) for value in (held, fresh)]
+    return None if _same(held) == _same(fresh) else "%s may now be %s" % (key, fresh)
+
+
 def merge(file, fresh):
     """Refresh a file with a newly produced record.
 
     The owner's content comes back exactly as written: Who lines, Open lines
-    without `unconfirmed`, every Mutual entry, labelled History lines without
-    `(unconfirmed)`, private sections, their own front-matter keys, and loose
-    text. The log (dated History entries up to the fresh record's date) is
-    only ever added to. The program's content is replaced: the defined
-    front-matter keys, summary lines and scheduled entries in History, and
-    every line marked `unconfirmed` in History and Open.
+    without `unconfirmed`, every Mutual entry, labeled History lines without
+    `(unconfirmed)`, private sections, `owner`, the person keys the file
+    holds, their own front-matter keys, and loose text. The log (dated
+    History entries up to the fresh record's date) is only ever added to.
+    The program's content is replaced: the bookkeeping keys, summary lines
+    and scheduled entries in History, and every line marked `unconfirmed` in
+    History and Open.
+
+    A person key (`name`, `emails`, `phones`, `handles`, `org`, `title`,
+    `uid`) is filled only when the file has no value for it. Where the file
+    holds one and the fresh record's value differs, the header stands and a
+    `Changed:` line in History, marked `unconfirmed`, says what the program
+    found. The owner approves the change by editing the header.
 
     One of the owner's lines is rewritten, and only as its mark asks: an Open
     line marked `done` or `dropped` is filed under History.
@@ -688,6 +713,16 @@ def merge(file, fresh):
 
     def has_items(name):
         return any(line.startswith("- ") for line in by_name.get(name, []))
+
+    # --- The person keys: one the file holds is the owner's. A fresh value that differs is reported, not written.
+    holds = {key: old["meta"][key] for key in PERSON_KEYS if old["meta"].get(key) not in (None, "", [])}
+    changed = []
+    for key, value in holds.items():
+        offered = new["meta"].get(key)
+        words = None if offered in (None, "", []) else _difference(key, value, offered)
+        if words:
+            # No double quote: the line must not turn a file without quotes into one with them.
+            changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (words.replace('"', "'").rstrip("."), today))
 
     # --- Mutual: the owner's entries stay; a program may only add proposed ones.
     held = [entry for entry in (_read(first, read_mutual) for first, _ in _items(by_name.get("Mutual", []))) if entry]
@@ -751,7 +786,7 @@ def merge(file, fresh):
         elif not entry["confirmed"]:
             suggested += [first] + rest  # a labelled line without the mark would pass for the owner's
     dated.sort(key=lambda pair: (pair[0]["date"], pair[0]["time"] or ""), reverse=True)  # newest first
-    history = loose + summary + suggested + labelled + filed + [line for _, lines in dated for line in lines]
+    history = loose + summary + suggested + changed + labelled + filed + [line for _, lines in dated for line in lines]
 
     # --- Open, the fresh lines: only what is new, and only marked unconfirmed.
     o_number, found = max(used, default=0), []
@@ -810,14 +845,16 @@ def merge(file, fresh):
             body_out.append("## %s" % name)
         body_out += lines
 
-    # --- front matter: the program's keys are rewritten in place; the owner's lines are left as typed.
-    fresh_meta = {k: v for k, v in new["meta"].items() if k in PROGRAM_KEYS}
+    # --- front matter: the program writes the bookkeeping keys and fills a person key the file has no value for.
+    # Every other line is the owner's and is left as typed: `owner`, a person key the file holds, their own keys.
+    fresh_meta = {k: v for k, v in new["meta"].items()
+                  if k in PROGRAM_KEYS or (k in PERSON_KEYS and k not in holds and v not in ("", []))}
     front_out, seen = [], set()
     for line in front:
         key = line.split(":", 1)[0].strip() if ":" in line else None
         if key in ("max_chars", "omitted", "query", "candidates"):
             continue
-        if key in PROGRAM_KEYS:
+        if key in PROGRAM_KEYS or key in fresh_meta:
             if key in fresh_meta:
                 front_out.append(_meta_line(key, fresh_meta[key]))
             seen.add(key)

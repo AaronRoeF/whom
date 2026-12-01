@@ -88,6 +88,27 @@ name: Dana Okafor
   - mine: [mail 2026-12-02]
 """
 
+PERSON_KEYS = ["name", "emails", "phones", "handles", "org", "title", "uid"]
+
+# A file in which the owner has written every person key, and what a program
+# resolved for the same person on a later day: a different value for each.
+CURATED = swap(BASE, "name: Dana Okafor\n", """name: Dana Okafor
+emails: [dana@acme-robotics.example]
+phones: ["+1 555 0100"]
+handles: ["@dana"]
+org: Acme Robotics
+title: Head of Partnerships
+uid: dana-okafor-01
+""")
+RESOLVED = swap(FRESH, "name: Dana Okafor\n", """name: Dana A. Okafor
+emails: [dana@new-co.example]
+phones: ["+1 555 0199"]
+handles: ["@dana-okafor"]
+org: New Co
+title: Head of Platform
+uid: dana-okafor-02
+""")
+
 PRIVATE = ["## Private", "Under pressure to show results", "Her manager leaves in January",
            "## Prep", "## Ideas", "relationship: customer", "tags: [sponsor, summit-2027]",
            "Keep her copied on anything about the keynote."]
@@ -97,7 +118,7 @@ class Requirements(unittest.TestCase):
 
     def setUp(self):
         for name, text in (("BASE", BASE), ("FRESH", FRESH), ("FULL", FULL), ("UNKNOWN", UNKNOWN),
-                           ("AMBIGUOUS", AMBIGUOUS)):
+                           ("AMBIGUOUS", AMBIGUOUS), ("CURATED", CURATED), ("RESOLVED", RESOLVED)):
             self.assertEqual(whom.lint(text), [], "the %s fixture must conform before it is broken" % name)
         self.assertEqual(whom.lint(FILE, file=True), [], "the FILE fixture must conform as a file")
 
@@ -312,6 +333,33 @@ class Requirements(unittest.TestCase):
                           ("Call. Dana raised the program committee.", False)])
         self.assertEqual([(line["text"], line["confirmed"]) for line in view["open"]],
                          [("Send the sponsor deck.", True), ("Return the signed order form.", False)])
+
+    def test_r21_a_refresh_leaves_every_person_key_the_file_holds_unchanged(self):
+        held, offered = whom.to_json(CURATED)["person"], whom.to_json(RESOLVED)["person"]
+        self.assertEqual((sorted(held), sorted(offered)), (sorted(PERSON_KEYS), sorted(PERSON_KEYS)))
+        self.assertEqual([key for key in PERSON_KEYS if held[key] == offered[key]], [], "the program must offer another value")
+        typed = [line for line in CURATED.split("\n---\n", 1)[0].splitlines() if line.split(":")[0] in PERSON_KEYS]
+        self.assertEqual(len(typed), len(PERSON_KEYS))
+        merged = whom.merge(CURATED, RESOLVED)
+        self.assertIn("as_of: 2026-12-05", merged.splitlines(), "the refresh must have happened")
+        self.assertEqual(whom.to_json(merged)["person"], held)
+        self.assertEqual([line for line in typed if line not in merged.split("\n---\n", 1)[0].splitlines()], [])
+
+    def test_r22_a_person_key_whose_fresh_value_differs_is_reported_unconfirmed_in_history(self):
+        held, offered = whom.to_json(CURATED)["person"], whom.to_json(RESOLVED)["person"]
+        self.assertEqual([key for key in PERSON_KEYS if held[key] == offered[key]], [], "every person key must differ")
+        self.assertNotIn("Changed", CURATED + RESOLVED)
+        self.assertNotIn("Changed", whom.merge(BASE, FRESH), "with nothing different there is nothing to report")
+        merged = whom.merge(CURATED, RESOLVED)
+        self.assertEqual(whom.lint(merged, file=True), [])
+        reported = [line for line in whom.to_json(merged)["history"] if line["label"] == "Changed"]
+        self.assertEqual([line["text"] for line in reported],
+                         ["name may now be Dana A. Okafor.", "emails may also include dana@new-co.example.",
+                          "phones may also include +1 555 0199.", "handles may also include @dana-okafor.",
+                          "org may now be New Co.", "title may now be Head of Platform.",
+                          "uid may now be dana-okafor-02."])
+        self.assertEqual([line for line in reported if line["confirmed"]], [])
+        self.assertEqual([line["sources"] for line in reported], [[{"label": "refresh", "date": "2026-12-05"}]] * 7)
 
 
 # ---------------------------------------------------------------- README and tests stay in step

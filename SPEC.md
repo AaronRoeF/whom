@@ -103,6 +103,19 @@ comma, a colon, or a bracket. Nested structures are not used.
 A record MUST NOT contain other keys. A file MAY. They are the owner's
 (section 11).
 
+The defined keys are of two kinds:
+
+- **Person keys** describe the person: `name`, `emails`, `phones`,
+  `handles`, `org`, `title` and `uid`. A file holds a person key when the
+  key is present and its value is not empty. A person key a file holds is
+  the owner's, whoever wrote it first. A program fills a person key only
+  when the file has no value for it (section 11.3).
+- **Bookkeeping keys** describe the document: `whom`, `as_of`,
+  `fresh_until`, `identity`, `quotes`, `query`, `candidates`, `max_chars`,
+  `omitted` and `purpose`. They are the program's. A refresh writes them.
+
+`owner` is neither kind. A refresh never changes it.
+
 `fresh_until` is written by the program that refreshes the file. The owner
 decides how often a tool refreshes the file, and the tool writes the date
 each time it does. If the key is present it MUST be a date. A record is
@@ -111,7 +124,7 @@ stale when the consumer's date today, in its own time zone, is later than
 
 `whom` is compared as text: `0.1` and `0.10` are different versions.
 
-The keys that describe the person map onto JSContact (RFC 9553):
+The person keys map onto JSContact (RFC 9553):
 
 | WHOM.md | JSContact |
 |---|---|
@@ -231,6 +244,7 @@ are common:
 | `They kept` | A promise the person kept |
 | `Dropped` | A promise of the owner's that the owner decided not to keep |
 | `They dropped` | A promise of the person's that the owner no longer tracks |
+| `Changed` | A person key for which a refresh found a value that differs from the file's (section 11.3) |
 
 A label and a date do not combine on one line. The text after a label is
 plain text.
@@ -240,6 +254,14 @@ MUST mark it `unconfirmed` (section 5.3):
 
 ```
 - Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
+```
+
+A refresh that finds a new value for a person key the file holds does not
+change the key. It reports the value on a `Changed:` line, marked
+`unconfirmed` (section 11.3):
+
+```
+- Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
 ```
 
 ### 5.3 Unconfirmed
@@ -611,8 +633,11 @@ All of it is the owner's. A program:
 | Open lines without `unconfirmed` | The owner's | Left exactly as written. A line marked `done` or `dropped` is filed in History (section 6.4) |
 | Every Mutual entry | The owner's | Left exactly as written |
 | History: labeled lines without `unconfirmed` | The owner's | Left exactly as written |
+| Front matter: `owner` | The owner's | Left exactly as written |
+| Front matter: a person key the file holds (section 3) | The owner's | Left exactly as written. A fresh value that differs is reported on a `Changed:` line in History (section 11.3) |
 | History: the log | Both write it | Never removed. The program adds entries that are not there yet |
-| The defined front-matter keys except `uid` | The program's | Replaced |
+| Front matter: a person key the file has no value for | The program's | Filled with the fresh record's value, if it has one. From then on the file holds it |
+| Front matter: the bookkeeping keys (section 3) | The program's | Replaced |
 | History: summary lines, scheduled entries, labeled lines marked `unconfirmed` | The program's | Replaced by what the program writes now |
 | Open lines marked `unconfirmed` | The program's | Replaced by what the program finds now |
 
@@ -628,6 +653,13 @@ A program that refreshes a file:
 - MUST leave every line that is the owner's exactly as written. The one
   exception is an Open line marked `done` or `dropped`: the program files
   it in History as section 6.4 describes.
+- MUST NOT change `owner`.
+- MUST NOT change or remove a person key the file holds (section 3). Only
+  the owner changes one, by editing the front matter.
+- MUST fill a person key the file has no value for, if the fresh record has
+  a value for it.
+- MUST report in History, on a `Changed:` line, each person key the file
+  holds for which the fresh record has a value that differs (see below).
 - MUST NOT remove a log entry, whoever wrote it.
 - MUST add its own log entries that are not in the file yet. Two entries
   are the same when their date, time and text match. Case and white space
@@ -637,8 +669,9 @@ A program that refreshes a file:
   marked `unconfirmed`.
 - MUST write History in this order: summary lines; labeled lines, its own
   first and then the owner's in the order they had; dated entries, newest
-  first. Text in History that is not a list item stays at the top of the
-  section.
+  first. Of its own labeled lines, the `Changed:` lines come last, in the
+  order section 3 lists the person keys. Text in History that is not a list
+  item stays at the top of the section.
 - MUST NOT add an Open line or a labeled History line without
   `unconfirmed`. A line without the mark is the owner's.
 - MUST NOT add an Open line marked `done` or `dropped`.
@@ -651,6 +684,35 @@ A program that refreshes a file:
 - MUST give each item it adds an identifier that is not in use.
 - MUST leave the file unchanged if it no longer recognizes the person, or
   if the fresh record has no `as_of` date or one earlier than the file's.
+
+A person key the file holds changes only when the owner approves the
+change, and the owner approves it by editing the front matter. When the
+fresh record has a value that differs, the program leaves the front matter
+as it is and writes one `Changed:` line per key in History:
+
+```
+- Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
+- Changed: emails may also include dana@new-co.example. (unconfirmed) [refresh 2026-12-01]
+```
+
+- The line MUST be marked `unconfirmed`. Its source label is `refresh` and
+  its date is the fresh record's `as_of`.
+- For `name`, `org`, `title` and `uid`, the fresh value differs when it is
+  not the file's value. The line reads `<key> may now be <fresh value>.`
+- For `emails`, `phones` and `handles`, the fresh value differs when it
+  lists an item the file's list does not. The line reads
+  `<key> may also include <those items, separated by commas>.` An item the
+  file lists and the fresh record does not is not a difference.
+- Case and white space do not count when two values are compared.
+- A person key the fresh record has no value for is not reported.
+- The line MUST NOT contain a double quote. One in a fresh value is written
+  as a single quote. The words end in one period: a period at the end of a
+  fresh value is not doubled.
+- The line is a labeled History line marked `unconfirmed`, so the next
+  refresh replaces it. It is gone once the difference is: the owner has
+  edited the key to match, or the fresh record no longer differs.
+- Removing the mark from the line does not approve the change. Only
+  editing the front matter does.
 
 Refreshing a file twice with the same fresh record MUST give the same file
 as refreshing it once.

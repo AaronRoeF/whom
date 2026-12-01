@@ -604,14 +604,15 @@ class Refresh(unittest.TestCase):
         self.assertEqual(whom.lint(self.merged_text), [])
 
     def test_facts_are_renewed(self):
+        self.assertEqual(self.before["as_of"], "2026-11-28")
         self.assertEqual(self.merged["as_of"], "2026-12-05")
         self.assertEqual(self.merged["fresh_until"], "2026-12-12")  # the program writes the date
-        self.assertEqual(self.merged["person"]["title"], "VP Partnerships")
-        self.assertEqual(len(self.merged["person"]["emails"]), 2)
         summary = [h["text"] for h in self.merged["history"] if not h["date"] and not h["label"]]
         self.assertEqual(summary, ["Last contact 2026-12-03, a call."])
 
     def test_what_the_owner_wrote_is_untouched(self):
+        self.assertNotEqual(whom.to_json(FRESH)["person"], self.before["person"])
+        self.assertEqual(self.merged["person"], self.before["person"])
         self.assertEqual(self.merged["who"], self.before["who"])
         self.assertEqual(self.merged["mutual"], self.before["mutual"])
         confirmed = [o for o in self.merged["open"] if o["confirmed"]]
@@ -741,10 +742,11 @@ class Log(unittest.TestCase):
         own = "- Waiting on: Their legal review. [mail 2026-11-25]"
         file = swap(FULL, "- Next: Send the deck", own + "\n- Next: Send the deck")
         view = whom.to_json(whom.merge(file, FRESH))
-        self.assertEqual(history_kinds(view), ["summary"] + ["labelled"] * 3 + ["dated"] * 7)
-        # The program's fresh labelled line, then the owner's in their order, then the line filed from Open.
-        self.assertEqual([h["label"] for h in view["history"][1:4]], ["Next", "Waiting on", "Kept"])
-        stamps = [(h["date"], h["time"] or "") for h in view["history"][4:]]
+        self.assertEqual(history_kinds(view), ["summary"] + ["labelled"] * 5 + ["dated"] * 7)
+        # The program's own lines (the fresh one, then what it reports about the header), then the owner's in
+        # their order, then the line filed from Open.
+        self.assertEqual([h["label"] for h in view["history"][1:6]], ["Next", "Changed", "Changed", "Waiting on", "Kept"])
+        stamps = [(h["date"], h["time"] or "") for h in view["history"][6:]]
         self.assertEqual(stamps, sorted(stamps, reverse=True))
         self.assertEqual(stamps[0], ("2026-12-10", "15:00"))  # what is scheduled has the latest date
         self.assertEqual(stamps[-1], ("2026-09-10", ""))
@@ -829,6 +831,166 @@ class Filing(unittest.TestCase):
         self.assertNotIn("Return the signed order form.", [o["text"] for o in whom.to_json(merged)["open"]])
 
 
+class PersonKeys(unittest.TestCase):
+    """The person keys a file holds are the owner's. A refresh fills an empty one and reports a different value."""
+
+    CHANGED = "- Changed: %s (unconfirmed) [refresh 2026-12-05]"
+    EMAILS = CHANGED % "emails may also include d.okafor@acme-robotics.example."
+    TITLE = CHANGED % "title may now be VP Partnerships."
+
+    def setUp(self):
+        self.held = whom.to_json(FULL)["person"]
+        self.offered = whom.to_json(FRESH)["person"]
+        self.merged = whom.merge(FULL, FRESH)
+
+    @staticmethod
+    def changed(text):
+        return [line for line in text.splitlines() if line.startswith("- Changed: ")]
+
+    def test_a_key_the_file_holds_is_not_replaced(self):
+        self.assertEqual((self.held["title"], self.offered["title"]), ("Head of Partnerships", "VP Partnerships"))
+        self.assertEqual(self.held["emails"], ["dana@acme-robotics.example", "dana.okafor@mail.example"])
+        self.assertEqual(self.offered["emails"], ["dana@acme-robotics.example", "d.okafor@acme-robotics.example"])
+        self.assertIn("as_of: 2026-12-05", self.merged.splitlines())  # the refresh happened
+        self.assertEqual(whom.to_json(self.merged)["person"], self.held)
+        self.assertIn("title: Head of Partnerships", self.merged.splitlines())
+        self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example]", self.merged.splitlines())
+
+    def test_a_key_the_file_holds_comes_back_exactly_as_typed(self):
+        typed = 'title:   "Head of Partnerships"'
+        file = swap(FULL, "title: Head of Partnerships", typed)
+        self.assertEqual(whom.to_json(file)["person"]["title"], "Head of Partnerships")
+        self.assertNotIn(typed, whom.serve(file))  # not how the reader would write the same value
+        self.assertEqual(self.offered["title"], "VP Partnerships")
+        self.assertIn(typed, whom.merge(file, FRESH).splitlines())
+
+    def test_a_key_the_file_holds_is_not_removed_when_the_fresh_record_has_none(self):
+        self.assertEqual(self.held["phones"], ["+1 555 0100"])
+        self.assertNotIn("phones", self.offered)
+        self.assertIn('phones: ["+1 555 0100"]', self.merged.splitlines())
+        self.assertEqual([line for line in self.changed(self.merged) if "phones" in line], [])
+
+    def test_a_key_the_file_has_no_value_for_is_filled(self):
+        file = swap(swap(FULL, "org: Acme Robotics\n", ""), "title: Head of Partnerships", "title:")
+        fresh = swap(FRESH, "title: VP Partnerships\n", 'title: VP Partnerships\nhandles: ["@dana"]\nuid: dana-okafor-01\n')
+        self.assertEqual((whom.lint(file), whom.lint(fresh)), ([], []))
+        before = whom.to_json(file)["person"]
+        self.assertEqual([key for key in ("handles", "org", "title", "uid") if before.get(key)], [])
+        merged = whom.merge(file, fresh)
+        after = whom.to_json(merged)["person"]
+        self.assertEqual([after.get(key) for key in ("handles", "org", "title", "uid")],
+                         [["@dana"], "Acme Robotics", "VP Partnerships", "dana-okafor-01"])
+        self.assertEqual([line for line in merged.splitlines() if line.startswith("title:")], ["title: VP Partnerships"])
+        # A key the program filled was not the owner's to approve, so nothing is reported for it.
+        self.assertEqual(self.changed(merged), [self.EMAILS])
+        self.assertEqual(whom.lint(merged), [])
+        # From then on the file holds it: the next refresh leaves it, and reports what differs.
+        later = swap(swap(fresh, "title: VP Partnerships", "title: Chief of Staff"), "uid: dana-okafor-01", "uid: dana-okafor-02")
+        again = whom.merge(merged, later)
+        self.assertEqual(whom.to_json(again)["person"], after)
+        self.assertEqual(self.changed(again), [self.EMAILS, self.CHANGED % "title may now be Chief of Staff.",
+                                               self.CHANGED % "uid may now be dana-okafor-02."])
+
+    def test_a_key_whose_fresh_value_differs_gets_exactly_one_changed_line(self):
+        differs = [key for key in self.offered if self.offered[key] != self.held[key]]
+        self.assertEqual(differs, ["emails", "title"])  # name and org are the same in both
+        self.assertEqual(self.changed(FULL) + self.changed(FRESH), [])
+        self.assertEqual(self.changed(self.merged), [self.EMAILS, self.TITLE])
+        reported = [h for h in whom.to_json(self.merged)["history"] if h["label"] == "Changed"]
+        source = [{"label": "refresh", "date": "2026-12-05"}]  # the date is the fresh record's as_of
+        self.assertEqual([(h["text"], h["confirmed"], h["sources"]) for h in reported],
+                         [("emails may also include d.okafor@acme-robotics.example.", False, source),
+                          ("title may now be VP Partnerships.", False, source)])
+
+    def test_the_changed_line_goes_away_when_the_owner_adopts_the_value(self):
+        self.assertIn(self.TITLE, self.changed(self.merged))
+        adopted = swap(self.merged, "title: Head of Partnerships", "title: VP Partnerships")  # the owner edits the header
+        again = whom.merge(adopted, FRESH)
+        self.assertEqual(self.changed(again), [self.EMAILS])  # the other difference is still reported
+        self.assertEqual(whom.to_json(again)["person"]["title"], "VP Partnerships")
+        both = swap(again, "emails: [dana@acme-robotics.example, dana.okafor@mail.example]",
+                    "emails: [dana@acme-robotics.example, dana.okafor@mail.example, d.okafor@acme-robotics.example]")
+        self.assertEqual(self.changed(whom.merge(both, FRESH)), [])
+
+    def test_the_changed_line_goes_away_when_the_fresh_value_no_longer_differs(self):
+        self.assertIn(self.TITLE, self.changed(self.merged))
+        back = swap(FRESH, "title: VP Partnerships", "title: head of  PARTNERSHIPS")  # case and white space do not count
+        again = whom.merge(self.merged, back)
+        self.assertEqual(self.changed(again), [self.EMAILS])
+        self.assertIn("title: Head of Partnerships", again.splitlines())
+
+    def test_a_list_key_is_reported_for_the_items_the_file_does_not_list(self):
+        listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
+        self.assertEqual((self.held["phones"], self.offered.get("phones")), (["+1 555 0100"], None))
+        more = swap(FRESH, listed, "emails: [DANA@acme-robotics.example, d.okafor@acme-robotics.example, dana@new-co.example]")
+        more = swap(more, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100", "+1 555 0199"]\n')
+        self.assertEqual(whom.lint(more), [])
+        merged = whom.merge(FULL, more)
+        self.assertEqual(self.changed(merged),
+                         [self.CHANGED % "emails may also include d.okafor@acme-robotics.example, dana@new-co.example.",
+                          self.CHANGED % "phones may also include +1 555 0199.", self.TITLE])
+        self.assertEqual((whom.to_json(merged)["person"]["emails"], whom.to_json(merged)["person"]["phones"]),
+                         (self.held["emails"], self.held["phones"]))
+
+    def test_a_list_key_is_not_reported_when_the_fresh_record_lists_nothing_new(self):
+        listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
+        for fewer in ("emails: [dana.okafor@mail.example]",                               # one of the two the file lists
+                      "emails: [Dana.Okafor@mail.example, dana@acme-robotics.example]"):  # both, in another order and case
+            fresh = swap(FRESH, listed, fewer)
+            self.assertNotEqual(whom.to_json(fresh)["person"]["emails"], self.held["emails"])
+            merged = whom.merge(FULL, fresh)
+            self.assertEqual(self.changed(merged), [self.TITLE], fewer)
+            self.assertEqual(whom.to_json(merged)["person"]["emails"], self.held["emails"])
+
+    def test_a_refresh_that_reports_a_difference_is_stable(self):
+        self.assertEqual(self.changed(self.merged), [self.EMAILS, self.TITLE])
+        self.assertEqual(whom.merge(self.merged, FRESH), self.merged)
+        once = whom.merge(FILE, FRESH)
+        self.assertEqual(self.changed(once), [self.EMAILS, self.TITLE])
+        self.assertEqual(whom.merge(once, FRESH), once)
+
+    def test_a_refreshed_file_and_its_record_conform(self):
+        merged = whom.merge(FILE, FRESH)
+        record = whom.serve(merged)
+        self.assertEqual([self.changed(merged), self.changed(record)], [[self.EMAILS, self.TITLE]] * 2)
+        self.assertEqual(whom.lint(merged, file=True), [])
+        self.assertEqual(whom.lint(record), [])
+
+    def test_a_changed_line_holds_no_double_quote(self):
+        fresh = swap(swap(NEW, "as_of: 2026-11-28", "as_of: 2026-12-01"), "org: Northwind", 'org: Northwind "Events" Group')
+        self.assertEqual(whom.to_json(fresh)["person"]["org"], 'Northwind "Events" Group')
+        self.assertEqual((whom.to_json(NEW)["quotes"], whom.lint(fresh)), ("no", []))
+        merged = whom.merge(NEW, fresh)
+        self.assertEqual(self.changed(merged),
+                         ["- Changed: org may now be Northwind 'Events' Group. (unconfirmed) [refresh 2026-12-01]"])
+        self.assertEqual(whom.to_json(merged)["quotes"], "no")
+        self.assertEqual(whom.lint(merged), [])
+
+    def test_a_changed_line_ends_in_one_period(self):
+        fresh = swap(swap(NEW, "as_of: 2026-11-28", "as_of: 2026-12-01"), "org: Northwind", "org: Northwind Inc.")
+        self.assertEqual(whom.to_json(fresh)["person"]["org"], "Northwind Inc.")
+        self.assertEqual(self.changed(whom.merge(NEW, fresh)),
+                         ["- Changed: org may now be Northwind Inc. (unconfirmed) [refresh 2026-12-01]"])
+
+    def test_a_refresh_never_changes_owner(self):
+        fresh = swap(FRESH, "owner: Riley Chen", "owner: R. Chen")
+        self.assertEqual(whom.to_json(FULL)["owner"], "Riley Chen")
+        merged = whom.merge(FULL, fresh)
+        self.assertIn("as_of: 2026-12-05", merged.splitlines())  # the refresh happened
+        self.assertEqual(whom.to_json(merged)["owner"], "Riley Chen")
+        self.assertEqual([line for line in self.changed(merged) if "owner" in line], [])
+
+    def test_the_bookkeeping_keys_are_still_the_programs(self):
+        fresh = swap(FRESH, "identity: confirmed\n", "identity: probable\npurpose: weekly refresh\n")
+        self.assertEqual(whom.lint(fresh), [])
+        before = whom.to_json(FULL)
+        self.assertEqual((before["as_of"], before.get("fresh_until"), before["identity"], before.get("purpose")),
+                         ("2026-11-28", None, "confirmed", None))
+        after = whom.to_json(whom.merge(FULL, fresh))
+        self.assertEqual((after["as_of"], after["fresh_until"], after["identity"], after["purpose"]),
+                         ("2026-12-05", "2026-12-12", "probable", "weekly refresh"))
+
+
 class WholeFile(unittest.TestCase):
     """One file per person: the format's four sections plus whatever the owner keeps beside them."""
 
@@ -863,7 +1025,7 @@ class WholeFile(unittest.TestCase):
         before, after = FILE.split("\n"), merged.split("\n")
         # Every line that is the owner's, and every log entry, is still there byte for byte.
         for line in before:
-            program_owned = (line.startswith(("as_of:", "fresh_until:", "emails:", "title:"))
+            program_owned = (line.startswith(("as_of:", "fresh_until:"))
                              or "Last contact 2026-11-20" in line or "unconfirmed" in line)
             if not program_owned:
                 self.assertIn(line, after, line)
@@ -876,7 +1038,9 @@ class WholeFile(unittest.TestCase):
         # The program's parts are new.
         self.assertIn("as_of: 2026-12-05", after)
         self.assertIn("fresh_until: 2026-12-12", after)
-        self.assertIn("title: VP Partnerships", after)
+        # The person's details are the owner's: what the program resolved is reported, not written.
+        self.assertNotIn("title: VP Partnerships", after)
+        self.assertIn("- Changed: title may now be VP Partnerships. (unconfirmed) [refresh 2026-12-05]", after)
         self.assertIn("- Last contact 2026-12-03, a call. [calendar 2026-12-03]", after)
         self.assertNotIn("Last contact 2026-11-20", merged)
         self.assertNotIn("Send the deck before the 3 December call.", merged)

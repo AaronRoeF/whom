@@ -204,9 +204,9 @@ a Mutual entry only as `proposed`, never as agreed. The full rules are in
 ### History and the log
 
 History holds summary lines (first and last contact, how often, who
-starts), labeled lines such as `Next:` and `Kept:`, and dated entries. A
-dated entry after `as_of` is scheduled. One on or before it is part of the
-log: one line per interaction, newest first.
+starts), labeled lines such as `Next:`, `Kept:` and `Changed:`, and dated
+entries. A dated entry after `as_of` is scheduled. One on or before it is
+part of the log: one line per interaction, newest first.
 
 ```
 - 2026-11-21: Call about pricing for clinic chains. [calendar 2026-11-21]
@@ -254,10 +254,24 @@ private.
 - **Anything else you add is yours too.** Other sections (meeting prep,
   ideas) and your own front-matter keys stay in the file and are never
   handed to a program. `whom.py serve` shows exactly what a program gets.
-- **A refresh changes only what a program owns:** the header, History's
-  summary lines and scheduled entries, and lines still marked
-  `unconfirmed`. Everything else comes back as you wrote it, and the log is
-  only added to. See [SPEC.md, section 11](SPEC.md#11-keeping-a-file).
+- **A refresh changes only what a program owns:** the header's bookkeeping
+  keys (`as_of`, `fresh_until` and the like), History's summary lines and
+  scheduled entries, and lines still marked `unconfirmed`. Everything else
+  comes back as you wrote it, and the log is only added to. See
+  [SPEC.md, section 11](SPEC.md#11-keeping-a-file).
+- **The person's details in the header are yours.** `name`, `emails`,
+  `phones`, `handles`, `org`, `title` and `uid` are the person keys. A
+  refresh fills one only when your file has no value for it, and never
+  changes or removes one that's there. When a program finds a different
+  value, it leaves yours and adds a `Changed:` line to History, marked
+  `unconfirmed`:
+
+  ```
+  - Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
+  ```
+
+  You approve the change by editing the header yourself. The line goes away
+  at the next refresh once the two agree.
 
 ## Design choices
 
@@ -332,6 +346,11 @@ requirement to prove each test can fail. The full format is in
 - **R18.** WHEN a program refreshes a file, the program SHALL keep every log entry the file already has.
 - **R19.** IF a Mutual entry is marked `done`, THEN the record SHALL give a source for what happened.
 - **R20.** WHERE a line in Who or History or Open is marked `unconfirmed`, the JSON view SHALL report that line as not confirmed.
+
+**The person's details**
+
+- **R21.** WHEN a program refreshes a file, the program SHALL leave unchanged every person key the file already holds.
+- **R22.** IF the fresh value of a person key differs from the file's, THEN the program SHALL report the difference in a History line marked `unconfirmed`.
 
 ## What a file should hold
 

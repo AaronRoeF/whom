@@ -59,6 +59,10 @@ MUTANTS = {
          "if False:"),
     20: ('    marked = UNCONFIRMED.search(text)',
          '    marked = None'),
+    21: ('(k in PERSON_KEYS and k not in holds and v not in ("", []))',
+         '(k in PERSON_KEYS and v not in ("", []))'),
+    22: ('history = loose + summary + suggested + changed + ',
+         'history = loose + summary + suggested + '),
 }
 
 
