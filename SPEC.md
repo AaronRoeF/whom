@@ -596,7 +596,8 @@ All of it is the owner's. A program:
 
 - MUST NOT include any of it in a record, in the JSON view, or in a record
   cut to a size limit;
-- MUST NOT read the Private section to produce anything else;
+- MUST NOT read the Private section unless the owner has allowed that
+  program to. Which of their tools may read it is the owner's choice;
 - MUST NOT change any of it when it refreshes the file.
 
 `whom.py serve` makes the record from a file.

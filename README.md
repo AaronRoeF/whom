@@ -89,7 +89,8 @@ person. Any program can write or read the format.
   program owns and leaves yours byte for byte. The one exception is an Open
   line you marked `done` or `dropped`, which it files in History for you.
 - **Private stays private.** Notes you wouldn't want to share go under
-  `## Private`, which is never handed to a program. Keep it light: a file
+  `## Private`, which is never part of a record. You decide which of your
+  own tools may read it. Keep it light: a file
   full of sensitive facts about people is a liability, and what's truly
   private is better kept somewhere else or not written down.
 - **Small.** A record is what a program is handed. It's cut to a size the
@@ -248,8 +249,8 @@ file. What a program is handed is a record: the four sections, and nothing
 private.
 
 - **`## Private`** holds what you wouldn't share: your own read of a
-  situation, something told to you in confidence. It's never handed to a
-  program, and a refresh never reads or changes it.
+  situation, something told to you in confidence. It's never in a record,
+  a refresh never changes it, and only the tools you allow may read it.
 - **Anything else you add is yours too.** Other sections (meeting prep,
   ideas) and your own front-matter keys stay in the file and are never
   handed to a program. `whom.py serve` shows exactly what a program gets.
@@ -264,7 +265,7 @@ private.
 |---|---|---|
 | Both people's words for a Mutual entry | Nothing counts as agreed on your word alone | Some entries stay `proposed` until the other person's words are on record |
 | Kept by you, on your machine | Nobody else holds your notes about the people in your life | Syncing between your own devices is up to you |
-| A named Private section | Sensitive notes live in the same file and are never handed to a program | You have to put them there |
+| A named Private section | Sensitive notes live in the same file and are never in a record. You choose which of your tools may read them | You have to put them there |
 | One file per person, not per thread | What you know about someone follows them across email, texts and calendar | Something three people agreed is recorded in each person's file |
 | It never guesses who you mean | Ask about someone it has nothing on and you get `identity: unknown`. Ask for "Dana" when there are two and you get both names back | A reader has to handle those two answers |
 | `unconfirmed` on any line | What a program found is marked apart from what you confirmed | A longer line |
