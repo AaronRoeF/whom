@@ -463,6 +463,13 @@ class ReadingEdges(unittest.TestCase):
         gold = {m["id"]: m for m in whom.to_json(curly)["mutual"]}["M2"]
         self.assertEqual(gold["theirs"]["quote"], "Agreed. Gold it is.")
 
+    def test_any_pair_of_double_quotation_marks_gives_the_quote(self):
+        text = slurp(os.path.join(ROOT, "examples", "dana-okafor.whom.md"))
+        for pair in ("\u201d{}\u201d", "\u201c{}\"", "\"{}\u201d", "\u201d{}\u201c"):
+            curly = swap(text, 'theirs: "Agreed. Gold it is."', "theirs: " + pair.format("Agreed. Gold it is."))
+            gold = {m["id"]: m for m in whom.to_json(curly)["mutual"]}["M2"]
+            self.assertEqual(gold["theirs"]["quote"], "Agreed. Gold it is.", pair)
+
     def test_an_unknown_record_may_say_so_in_words(self):
         text = slurp(os.path.join(ROOT, "examples", "unknown.whom.md"))
         self.assertIn("Nothing is known about this person.", text)  # precondition
