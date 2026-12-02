@@ -1,0 +1,70 @@
+{
+  "whom": "0.1",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "yes",
+  "person": {
+    "name": "Dana Okafor"
+  },
+  "who": [
+    {
+      "label": null,
+      "text": "Sponsor contact for the 2027 summit.",
+      "confirmed": true,
+      "sources": []
+    }
+  ],
+  "history": [],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Send the sponsor deck.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-16"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "Acme takes the gold sponsorship for 2027 at $40,000.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "\"Confirming gold at 40k for 2027.\"",
+        "quote": "Confirming gold at 40k for 2027.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "\"Agreed. Gold it is.\"",
+        "quote": "Agreed. Gold it is.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "58b7c20d01c4d190"
+    }
+  ]
+}

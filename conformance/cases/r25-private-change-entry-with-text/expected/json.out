@@ -13,6 +13,7 @@
     "org": "Acme Robotics",
     "title": "Head of Partnerships"
   },
+  "since": "2026-11-20",
   "fresh_until": "2026-12-05",
   "private": true,
   "who": [
@@ -51,19 +52,6 @@
     }
   ],
   "history": [
-    {
-      "label": null,
-      "date": "2026-11-27",
-      "time": null,
-      "text": "Changed private notes: under pressure to show results.",
-      "confirmed": true,
-      "sources": [
-        {
-          "label": "owner",
-          "date": "2026-11-27"
-        }
-      ]
-    },
     {
       "label": null,
       "date": null,

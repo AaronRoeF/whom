@@ -17,7 +17,8 @@
     "title": "Founder",
     "labels": {
       "maya@fernlight.example": "work",
-      "maya@home.example": "home"
+      "maya@home.example": "home",
+      "+1 555 0187": "mobile"
     }
   },
   "fresh_until": "2026-12-05",

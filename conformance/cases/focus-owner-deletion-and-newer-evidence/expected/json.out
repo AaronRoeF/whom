@@ -12,7 +12,10 @@
     "phones": [
       "+1 555 0187"
     ],
-    "org": "Fernlight"
+    "org": "Fernlight",
+    "labels": {
+      "+1 555 0187": "mobile"
+    }
   },
   "since": "2026-11-28",
   "who": [

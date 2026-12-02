@@ -37,13 +37,24 @@ arguments to see it.
 ## The cases
 
 - `example-*`: every file in `examples/`, byte for byte.
-- `r21-*` to `r29-*`: one or two cases for each of the requirements R21 to R29
-  in the main README, the rules for a refresh, private notes, labeled addresses
-  and trimming the log.
+- `r01-*` to `r29-*`: cases for the requirements R1 to R29 in the main
+  README. Some are valid documents and some break one rule, so that `lint`
+  has something to report.
 - `focus-*`: inputs that are easy to get wrong. The owner deletes a person key
   by hand; evidence dated the same day as the key's newest change; two change
   entries for one key on one date; a 0.1 file refreshed with a 0.2 record; an
   address with parentheses that are not a label.
+- `merge-*`, `time-*`, `json-*`, `quoting-*`, `reading-*`: a refresh with a
+  full fresh record, the owner's edits, a refresh that must change nothing or
+  must fail, clock times that must not order the log, every kind of change
+  entry in the JSON view, how a value is quoted when it is written, and a
+  file with a byte-order mark and CRLF line endings.
+
+To see what each case pins:
+
+```
+python3 conformance/tools/make_cases.py --list
+```
 
 ## Running the kit against your reader
 
@@ -95,10 +106,20 @@ python3 conformance/run.py --reader "python3 whom.py"
 
 ## Adding a case
 
-1. Make a folder under `cases/` with a short name that says what it tests.
-2. Put the input in it as `input.whom.md`, and `fresh.whom.md` and
-   `last_seen.json` if the case is about merge. Use invented people and
-   `.example` addresses only.
+The inputs of every case are built by `conformance/tools/make_cases.py`, from
+the files in `examples/` and the fixtures of the tests. A test fails when a
+committed input is not what that script builds.
+
+1. Add the case to `build()` in `conformance/tools/make_cases.py`: a short name
+   that says what it tests, one sentence on what it pins, the input, and a
+   fresh record and last-seen values if the case is about merge. Use invented
+   people and `.example` addresses only.
+2. Write the inputs:
+
+   ```
+   python3 conformance/tools/make_cases.py
+   ```
+
 3. Write the expected outputs with the reference reader:
 
    ```
@@ -111,6 +132,10 @@ python3 conformance/run.py --reader "python3 whom.py"
 `--write` writes nothing for a case when the reader exits 2 on every operation
 of it, which is what a reader that was not found or does not know its arguments
 does. Empty outputs from a broken command never become expectations.
+
+`tests/mutants.py` breaks the reference reader once for each requirement and
+runs the kit against each broken reader. The kit must fail every one. If it
+passes one, no case shows that requirement, and the fix is a new case.
 
 ## Where the expected outputs come from
 

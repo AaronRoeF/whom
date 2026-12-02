@@ -1,0 +1,141 @@
+{
+  "whom": "0.1",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "yes",
+  "person": {
+    "name": "Dana Okafor"
+  },
+  "who": [
+    {
+      "label": null,
+      "text": "Sponsor contact for the 2027 summit.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "crm",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": "Role",
+      "text": "Head of Partnerships.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-27"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-11-20, a call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": "Next",
+      "date": null,
+      "time": null,
+      "text": "Send the deck before the 3 December call.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "suggested",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-20",
+      "time": null,
+      "text": "Call. Dana raised the program committee.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-20"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Send the sponsor deck.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-16"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Return the signed order form.",
+      "state": "open",
+      "confirmed": false,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "Acme takes the gold sponsorship for 2027 at $40,000.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "\"Confirming gold at 40k for 2027.\"",
+        "quote": "Confirming gold at 40k for 2027.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "\"Agreed. Gold it is.\"",
+        "quote": "Agreed. Gold it is.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "58b7c20d01c4d190"
+    }
+  ]
+}

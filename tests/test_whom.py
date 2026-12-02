@@ -1917,18 +1917,21 @@ class Changes(unittest.TestCase):
 
 
 class ConformanceKit(unittest.TestCase):
-    """The kit's cases stay in step with the examples. tests/test_requirements.py (R30) runs the kit itself."""
+    """The kit's cases stay in step with the examples and the fixtures. R30's test runs the kit itself."""
 
-    def test_every_example_is_a_case_with_the_same_bytes(self):
-        cases = os.path.join(ROOT, "conformance", "cases")
-        names = sorted(n for n in os.listdir(os.path.join(ROOT, "examples")) if n.endswith(".whom.md"))
-        self.assertGreaterEqual(len(names), 10)
-        for name in names:
-            case = os.path.join(cases, "example-" + name[:-len(".whom.md")], "input.whom.md")
-            with open(os.path.join(ROOT, "examples", name), "rb") as one, open(case, "rb") as two:
-                self.assertEqual(one.read(), two.read(), name)
-        made = sorted(c for c in os.listdir(cases) if c.startswith("example-"))
-        self.assertEqual(made, sorted("example-" + n[:-len(".whom.md")] for n in names))  # and no case for an example that is gone
+    def test_every_case_input_is_what_the_case_builder_gives(self):
+        sys.path.insert(0, os.path.join(ROOT, "conformance", "tools"))
+        import make_cases
+        built = make_cases.build()
+        examples = sorted(n for n in os.listdir(os.path.join(ROOT, "examples")) if n.endswith(".whom.md"))
+        self.assertGreaterEqual(len(examples), 10)
+        for name in examples:  # precondition: every example is a case, byte for byte
+            with open(os.path.join(ROOT, "examples", name), "rb") as handle:
+                self.assertEqual(built["example-" + name[:-len(".whom.md")]][1]["input.whom.md"].encode("utf-8"),
+                                 handle.read(), name)
+        # No committed input differs from what is built, no case lacks a builder, and none was built and not committed.
+        self.assertEqual(make_cases.differences(), [])
+        self.assertTrue(all(why for why, _ in built.values()))  # each case says what it pins
 
 
 if __name__ == "__main__":

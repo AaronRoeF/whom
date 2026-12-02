@@ -1,5 +1,5 @@
 ---
-whom: 0.1
+whom: 0.2
 owner: Riley Chen
 as_of: 2026-11-28
 fresh_until: 2026-12-05
@@ -7,7 +7,7 @@ identity: confirmed
 quotes: no
 name: Maya Torres
 emails: [maya@fernlight.example]
-phones: ["+1 555 0187"]
+phones: ["+1 555 0187 (mobile)"]
 org: Fernlight
 title: Founder
 max_chars: 400

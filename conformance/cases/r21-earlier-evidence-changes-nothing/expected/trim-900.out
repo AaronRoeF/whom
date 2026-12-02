@@ -7,16 +7,14 @@ identity: confirmed
 quotes: no
 name: Maya Torres
 emails: [maya@fernlight.example]
-phones: ["+1 555 0187"]
+phones: ["+1 555 0187 (mobile)"]
 org: Fernlight
 title: CEO
 max_chars: 900
+omitted: [who]
 ---
 
 # Maya Torres
-
-## Who
-- Relationship: Friend since university, through [Sam Rivera](sam-rivera.whom.md). Asks me for advice on Fernlight, her startup. [notes 2025-03-02]
 
 ## History
 - Next: Send the angel intros when Maya's blurb arrives. (unconfirmed) [suggested 2026-11-28]

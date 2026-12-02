@@ -13,7 +13,10 @@
       "+1 555 0187"
     ],
     "org": "Fernlight",
-    "title": "Founder"
+    "title": "Founder",
+    "labels": {
+      "+1 555 0187": "mobile"
+    }
   },
   "fresh_until": "2026-12-05",
   "pinned": [

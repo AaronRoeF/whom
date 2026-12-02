@@ -1,0 +1,362 @@
+{
+  "whom": "0.2",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "yes",
+  "person": {
+    "name": "Dana Okafor",
+    "emails": [
+      "dana@acme-robotics.example",
+      "dana.okafor@mail.example"
+    ],
+    "phones": [
+      "+1 555 0100"
+    ],
+    "org": "Acme Robotics",
+    "title": "Head of Partnerships"
+  },
+  "who": [
+    {
+      "label": "Role",
+      "text": "Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "crm",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": "Met",
+      "text": "[Sam Rivera](sam-rivera.whom.md) introduced us at the fall meetup in 2024.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2024-10-12"
+        }
+      ]
+    },
+    {
+      "label": "Prefers",
+      "text": "Short emails. Decides on calls, not in threads.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2026-03-04"
+        }
+      ]
+    },
+    {
+      "label": "Education",
+      "text": "Mechanical engineering; still mentors her university's robotics team.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-02-11"
+        }
+      ]
+    },
+    {
+      "label": "Interests",
+      "text": "Trail running. Restores old motorbikes.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-06-08"
+        }
+      ]
+    },
+    {
+      "label": "Topics",
+      "text": "Safety standards for humanoid robots; how sponsors measure return.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-16"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "First contact 2024-10-12, by email.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2024-10-12"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-11-20, a 30-minute call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "41 emails and 6 meetings since 2024; she starts about half of the threads.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-28"
+        },
+        {
+          "label": "calendar",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Went quiet from May to August 2026 while Acme reorganized.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-08-30"
+        }
+      ]
+    },
+    {
+      "label": "Next",
+      "date": null,
+      "time": null,
+      "text": "Send the deck before the 3 December call.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "suggested",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-03",
+      "time": "10:00",
+      "text": "Contract review call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-20",
+      "time": null,
+      "text": "Call. Dana raised the program committee; I said I would think about it.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-17",
+      "time": null,
+      "text": "Email. Dana agreed to the gold sponsorship.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-16",
+      "time": null,
+      "text": "Meeting. Went through the sponsor tiers; I said I would send the deck.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-16"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-09-10",
+      "time": null,
+      "text": "Email. Dana chose silver for 2027.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-09-10"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Send the sponsor deck and the gold-tier terms.",
+      "state": "open",
+      "confirmed": true,
+      "due": "2026-11-30",
+      "from": "M2",
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-16"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Return the signed order form.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": "M2",
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "id": "O3",
+      "by": "me",
+      "text": "Introduce Dana to our venue lead.",
+      "state": "done",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-10-02"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "superseded",
+      "date": "2026-09-10",
+      "statement": "Acme takes the silver sponsorship for 2027 at $25,000.",
+      "why": "It fit the budget Acme had approved at the time.",
+      "instead_of": [],
+      "mine": {
+        "text": "\"Silver at 25k works for us.\"",
+        "quote": "Silver at 25k works for us.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-09-09"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "\"Let's go with silver.\"",
+        "quote": "Let's go with silver.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-09-10"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "03bb152ae0139241"
+    },
+    {
+      "id": "M2",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "Acme takes the gold sponsorship for 2027 at $40,000.",
+      "why": "Gold includes the keynote slot Acme asked for, and their budget was raised in November.",
+      "instead_of": [
+        "staying at silver",
+        "waiting for Acme's January board meeting"
+      ],
+      "mine": {
+        "text": "\"Confirming gold at 40k for 2027.\"",
+        "quote": "Confirming gold at 40k for 2027.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "\"Agreed. Gold it is.\"",
+        "quote": "Agreed. Gold it is.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": "M1",
+      "superseded_by": null,
+      "match": "58b7c20d01c4d190"
+    },
+    {
+      "id": "M3",
+      "status": "proposed",
+      "date": "2026-11-20",
+      "statement": "Dana joins the summit program committee.",
+      "why": "She offered on the call; nothing in writing from either side yet.",
+      "instead_of": [],
+      "mine": {
+        "text": "Raised it on the call.",
+        "quote": null,
+        "sources": [
+          {
+            "label": "meeting-notes",
+            "date": "2026-11-20"
+          }
+        ]
+      },
+      "theirs": null,
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "e4c8ebe3b7f0aabd"
+    }
+  ]
+}

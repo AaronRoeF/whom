@@ -7,7 +7,7 @@ identity: confirmed
 quotes: no
 name: Maya Torres
 emails: [maya@fernlight.example]
-phones: ["+1 555 0187"]
+phones: ["+1 555 0187 (mobile)"]
 org: Fernlight
 title: Founder
 pinned: [title]

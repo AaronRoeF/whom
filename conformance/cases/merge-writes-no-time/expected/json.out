@@ -1,0 +1,214 @@
+{
+  "whom": "0.2",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "no",
+  "person": {
+    "name": "Maya Torres",
+    "emails": [
+      "maya@fernlight.example"
+    ],
+    "phones": [
+      "+1 555 0187"
+    ],
+    "org": "Fernlight",
+    "title": "Founder",
+    "labels": {
+      "+1 555 0187": "mobile"
+    }
+  },
+  "fresh_until": "2026-12-05",
+  "who": [
+    {
+      "label": "Relationship",
+      "text": "Friend since university, through [Sam Rivera](sam-rivera.whom.md). Asks me for advice on Fernlight, her startup.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-03-02"
+        }
+      ]
+    },
+    {
+      "label": "Company",
+      "text": "Fernlight makes scheduling software for small clinics. Four people; raised a pre-seed round in June.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-06-14"
+        }
+      ]
+    },
+    {
+      "label": "Family",
+      "text": "Partner Dev; twin boys, born in 2024.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2024-05-20"
+        }
+      ]
+    },
+    {
+      "label": "Topics",
+      "text": "Pricing for clinic chains; whether to hire a head of sales first.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2026-11-21"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-11-21, a call about pricing.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "We talk every few weeks, mostly by text.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": "Kept",
+      "date": null,
+      "time": null,
+      "text": "Introduce Maya to [Omar Haddad](omar-haddad.whom.md), who runs a clinic group.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-09-30"
+        }
+      ]
+    },
+    {
+      "label": "Next",
+      "date": null,
+      "time": null,
+      "text": "Send the angel intros when Maya's blurb arrives.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "suggested",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-10",
+      "time": null,
+      "text": "Fernlight board meeting.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-01",
+      "time": "15:30",
+      "text": "Call about the board deck.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-12-01"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Introduce Maya to two angel investors who back health software.",
+      "state": "open",
+      "confirmed": true,
+      "due": "2026-12-05",
+      "from": null,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Send a short blurb I can forward with the intros.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-21"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-21",
+      "statement": "A monthly call until her seed round closes.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-21"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-21"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "403ace039e9e2a25"
+    }
+  ]
+}
