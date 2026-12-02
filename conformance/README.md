@@ -59,7 +59,9 @@ arguments to see it.
 - `lint-*`: slips that `lint` must count as a problem.
 - `trim-*`: a record cut to a size limit and cut again, and a record that
   is one code point over the limit. `reading-text-outside-ascii` is exactly
-  at the limit of 900 when characters are counted as code points.
+  at the limit of 900 when characters are counted as code points, and
+  `trim-a-record-at-its-limit-that-holds-an-emoji` is that record once cut,
+  which `lint` must find within the limit it states.
 
 To see what each case pins:
 

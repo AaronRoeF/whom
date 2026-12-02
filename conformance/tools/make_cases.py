@@ -543,6 +543,11 @@ def build():
     assert whom.lint(WIDE) == [] and whom.serve(WIDE) == WIDE
     assert at_limit == swap(WIDE, "\n---\n\n", "\nmax_chars: 900\n---\n\n")
     assert len(at_limit) == 900 < len(at_limit.encode("utf-16-le")) // 2 < len(at_limit.encode("utf-8"))
+    case("trim-a-record-at-its-limit-that-holds-an-emoji", "that record as it was cut to 900: it says `max_chars: 900` and is "
+         "exactly 900 code points, so lint finds it within its limit, though it is more than 900 UTF-16 units; cut to 900 "
+         "again it is the same bytes", at_limit)
+    assert whom.lint(at_limit) == [] and whom.trim(at_limit, 900) == at_limit
+    assert whom.lint(swap(at_limit, "Hana", "Hanae")) == ["the record is 901 characters, over its stated max_chars of 900"]
     over = swap(WIDE, "Hana 🌸.", "Hana 🌸🌸.")
     change = "- 2026-11-18: Changed title from Gérante to Directrice générale. [名刺 2026-11-18]\n"
     case("trim-one-code-point-over-900", "the same record with one more emoji is 901 code points with `max_chars: 900`, one too "

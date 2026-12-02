@@ -21,10 +21,11 @@ node ts/whom.ts match "STATEMENT" DATE    print a Mutual entry's match code
 ```
 
 Each command prints on standard output what `whom.py` prints for it, byte for
-byte, and exits with the same code. `lint` words its problems as `whom.py`
-does. A size is counted
-in Unicode code points, as `SPEC.md` section 10 says, and not in the UTF-16
-units that the `length` of a JavaScript string counts.
+byte, and exits with the same code. The problems `lint` reports are those of
+`whom.py` word for word, so one of them names `whom.py serve` even when
+`whom.ts` prints it. A size is counted in Unicode code points, as `SPEC.md`
+section 10 says, and not in the UTF-16 units that the `length` of a JavaScript
+string counts.
 
 `merge` is not in this reader and is not planned for it: refreshing a file
 stays with `whom.py`. The command prints one line on standard error and exits 2.
