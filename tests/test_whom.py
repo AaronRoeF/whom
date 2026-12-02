@@ -1102,11 +1102,39 @@ class WholeFile(unittest.TestCase):
         self.assertIn("\nprivate: yes\n", whom.serve(empty + "- One note.\n"))  # one line is enough
 
     def test_serving_and_trimming_keep_the_version(self):
+        # A record with nothing 0.1 does not allow in a record: no since, pinned, private or labeled list item.
+        maya = read("maya-torres.whom.md")
         for version in ("0.1", "0.2"):
-            text = re.sub(r"(?m)^whom: .*$", "whom: " + version, FILE, count=1)
+            text = re.sub(r"(?m)^whom: .*$", "whom: " + version, maya, count=1)
             self.assertIn("\nwhom: %s\n" % version, text)
             for out in (whom.serve(text), whom.trim(text, 600), whom.trim(text, 10)):
                 self.assertIn("\nwhom: %s\n" % version, out)
+
+    def test_a_record_that_holds_what_0_1_does_not_allow_says_0_2(self):
+        self.assertIn("\nwhom: 0.1\n", FILE)
+        self.assertIn("\n## Private\n", FILE)  # precondition: the record will say private: yes
+        record = whom.serve(FILE)
+        self.assertIn("\nwhom: 0.2\n", record)
+        self.assertEqual(whom.lint(record), [])
+        self.assertEqual(whom.to_json(FILE)["whom"], "0.2")  # the view of a file is the view of its record
+        maya = read("maya-torres.whom.md")
+        self.assertIn("\nwhom: 0.1\n", whom.serve(maya))
+        for new in ("emails: [maya@fernlight.example (work)]", "emails: [maya@fernlight.example]\nsince: 2025-03-02",
+                    "emails: [maya@fernlight.example]\npinned: [title]"):
+            text = swap(maya, "emails: [maya@fernlight.example]", new)
+            self.assertIn("\nwhom: 0.2\n", whom.serve(text), new)
+            self.assertEqual((whom.to_json(text)["whom"], whom.lint(whom.serve(text))), ("0.2", []), new)
+
+    def test_a_record_cut_to_the_floor_says_0_1_again_when_nothing_new_is_left(self):
+        maya = swap(read("maya-torres.whom.md"), "emails: [maya@fernlight.example]",
+                    "emails: [maya@fernlight.example (work)]\nsince: 2025-03-02")
+        self.assertIn("\nwhom: 0.1\n", maya)
+        self.assertIn("\nwhom: 0.2\n", whom.trim(maya, 600))  # the label and since are still there
+        floor = whom.trim(maya, 10)
+        self.assertEqual([key for key in ("emails", "since") if key + ":" in floor], [])  # the floor dropped both
+        self.assertIn("\nwhom: 0.1\n", floor)
+        self.assertEqual(whom.lint(floor), [])
+        self.assertIn("\nwhom: 0.2\n", whom.trim(FILE, 10))  # private: yes stays at the floor, and so does 0.2
 
     def test_private_yes_survives_the_trim_floor(self):
         for text in (FILE, whom.serve(FILE)):

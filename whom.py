@@ -316,6 +316,19 @@ def _private(text, meta):
         line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines)
 
 
+def _record_version(version, meta, private):
+    """The version a record says, given the version of the document it was made from (SPEC section 3).
+
+    `meta` is the record's front matter, and `private` whether it says
+    `private: yes`. A 0.1 record may hold none of `since`, `pinned`,
+    `private` or a labeled list item, so a record that holds one says 0.2.
+    Any other record keeps the document's version.
+    """
+    newer = private or "since" in meta or "pinned" in meta or any(
+        split_label(str(item))[1] for key in LABELED_KEYS for item in meta.get(key) or [])
+    return "0.2" if newer and str(version) == "0.1" else version
+
+
 # ---------------------------------------------------------------- lint
 
 def lint(text, file=False):
@@ -464,8 +477,9 @@ def to_json(text):
     """The JSON view of a record. Holds everything the format defines, and nothing private."""
     record = parse(text)
     meta, sections = record["meta"], record["sections"]
+    private = _private(text, meta)  # the view of a file is the view of the record made from it
     out = {
-        "whom": str(meta.get("whom")),
+        "whom": str(_record_version(meta.get("whom"), meta, private)),
         "owner": meta.get("owner"),
         "as_of": meta.get("as_of"),
         "identity": meta.get("identity"),
@@ -483,7 +497,7 @@ def to_json(text):
     for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):
         if key in meta:
             out[key] = meta[key]
-    if _private(text, meta):
+    if private:
         out["private"] = True
     if meta.get("identity") not in KNOWN:
         return out
@@ -559,7 +573,8 @@ def serve(text):
     sections, their own front-matter keys, and any loose text outside list
     items are left behind. When the Private section holds anything, or the
     text already says `private: yes`, the record says `private: yes`, so a
-    consumer knows it is partial.
+    consumer knows it is partial. It keeps the document's version, unless it
+    holds something a 0.1 record may not; then it says 0.2 (`_record_version`).
     """
     record = parse(text)
     private = _private(text, record["meta"])
@@ -567,6 +582,8 @@ def serve(text):
     record["meta"].pop("private", None)  # written last, and only as `yes`
     if private:
         record["meta"]["private"] = "yes"
+    if "whom" in record["meta"]:
+        record["meta"]["whom"] = _record_version(record["meta"]["whom"], record["meta"], private)
     if record["meta"].get("identity") in KNOWN:
         record["notes"] = []
     return _render(record)
@@ -580,8 +597,10 @@ def trim(text, max_chars):
     The order is fixed by the spec so two producers trim the same way. Whatever
     is dropped whole is named in `omitted`, so a reader can tell "left out"
     from "nothing known". Private content is removed first: trimming is for
-    records about to be handed to a program.
+    records about to be handed to a program. The record keeps the version of
+    the text it was cut from, unless what is left needs 0.2 (`_record_version`).
     """
+    version = parse(text)["meta"].get("whom")  # serve may have raised it; the floor can drop the reason why
     record = parse(serve(text))
     meta, sections = record["meta"], record["sections"]
     meta["max_chars"] = max_chars
@@ -667,6 +686,8 @@ def trim(text, max_chars):
             step()
             if fits():
                 break
+    if "whom" in meta:
+        meta["whom"] = _record_version(version, meta, meta.get("private") == "yes")
     return _render(record)
 
 

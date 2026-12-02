@@ -156,11 +156,16 @@ stale when the consumer's date today, in its own time zone, is later than
 
 `whom` is compared as text: `0.1` and `0.10` are different versions.
 
-A record keeps the version of the file it was made from: serving a file or
-cutting it to a size limit does not change `whom`. Only a refresh changes it
-(section 11.3). So a document that says `0.1` MAY carry keys that 0.2
-defines, such as `since`, `pinned` and `private`. A 0.1 consumer ignores
-them, as it ignores any key it does not know (section 0).
+A record made by serving a file or cutting a record to a size limit keeps
+the version of the document it was made from, unless it holds something
+version 0.1 does not allow in a record: `since`, `pinned`, `private`, or a
+list item with a label (below). Then the program MUST write `0.2`. So a
+0.1 file with a Private section that holds content gives a record that
+says `0.2`, and a 0.1 record with none of these stays `0.1`. The test is
+made on the record as it is handed over: one cut down to its header
+(section 10, step 16) that no longer holds any of them keeps the version
+of the document it was cut from. A refresh writes `whom` with the other
+bookkeeping keys (section 11.3).
 
 The person keys map onto JSContact (RFC 9553):
 
@@ -806,6 +811,9 @@ It contains nothing that is not in the record.
   otherwise. The JSON view of a file is the JSON view of the record made
   from it, so it says `private` when the file has a Private section with
   content.
+- `whom` is the version the record made from the document says (section
+  3). The view of a 0.1 file with a Private section that holds content
+  says `0.2`, as its record does.
 
 ## 13. Serving records
 
