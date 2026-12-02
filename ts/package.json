@@ -1,0 +1,17 @@
+{
+  "name": "whom-ts",
+  "version": "0.2.0",
+  "description": "A reader for WHOM.md 0.2 in TypeScript",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "tsc -p ."
+  },
+  "devDependencies": {
+    "typescript": "^5.9"
+  }
+}
