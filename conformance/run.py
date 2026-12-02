@@ -1,0 +1,267 @@
+"""Run the WHOM.md conformance kit against a reader. Standard library only.
+
+    python3 conformance/run.py --reader "python3 whom.py"
+    python3 conformance/run.py --reader "node my-reader.js" --case example-sam-rivera
+    python3 conformance/run.py --reader "python3 whom.py" --write
+
+Every operation runs on every case, with the case folder as the working
+directory and relative file names. Output is compared byte for byte, except
+json.out, which is compared by value. Each mismatch prints one line, then a
+summary: N cases, M checks, K failed. Exit status: 0 when everything matches,
+1 on any mismatch, 2 when the kit cannot run. With --write, the reader's output
+becomes the new expected/ folder of each case. See README.md next to this file.
+"""
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+
+CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases")
+TIMEOUT = 60  # seconds for one operation
+
+# Each operation: its name, which is also its file in expected/, and the arguments the reader gets.
+OPERATIONS = [
+    ("lint", ["lint", "input.whom.md"]),
+    ("lint-file", ["lint", "--file", "input.whom.md"]),
+    ("serve", ["serve", "input.whom.md"]),
+    ("json", ["json", "input.whom.md"]),
+    ("trim-900", ["trim", "input.whom.md", "--max-chars", "900"]),
+    ("trim-400", ["trim", "input.whom.md", "--max-chars", "400"]),
+]
+
+
+def operations(here):
+    """The operations a case has: all of them, and merge when it has a fresh record."""
+    found = list(OPERATIONS)
+    if os.path.exists(os.path.join(here, "fresh.whom.md")):
+        merge = ["merge", "input.whom.md", "fresh.whom.md"]
+        if os.path.exists(os.path.join(here, "last_seen.json")):
+            merge += ["--last-seen", "last_seen.json"]
+        found.append(("merge", merge))
+    return found
+
+
+def reader_command(text):
+    """Split the reader command. A path in it is taken from where the kit runs, not from the case folder."""
+    words = shlex.split(text)
+    for n, word in enumerate(words):
+        # The program itself is looked up on PATH unless it names a folder, as a shell would do.
+        if any(sep and sep in word for sep in (os.sep, os.altsep)) if n == 0 else os.path.exists(word):
+            words[n] = os.path.abspath(word)
+    return words
+
+
+class CannotRun(Exception):
+    """The reader command could not be started at all."""
+
+
+def run(reader, args, here):
+    """Run one operation. Return (stdout bytes, exit code, stderr bytes), or None if it timed out."""
+    try:
+        done = subprocess.run(reader + args, cwd=here, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError as problem:
+        raise CannotRun(problem)
+    return done.stdout, done.returncode, done.stderr
+
+
+def _excerpt(data, at):
+    """The part of the line around byte `at`, enough to see the difference."""
+    start = max(data.rfind(b"\n", 0, at) + 1, at - 30)
+    end = data.find(b"\n", at)
+    end = min(len(data) if end < 0 else end + 1, at + 30)
+    return repr(data[start:end].decode("utf-8", "replace"))
+
+
+def text_difference(want, got):
+    """None when the bytes are the same, else where they first differ."""
+    if want == got:
+        return None
+    at = 0
+    while at < min(len(want), len(got)) and want[at] == got[at]:
+        at += 1
+    line = want.count(b"\n", 0, at) + 1
+    return "output differs at line %d: expected %s, got %s" % (line, _excerpt(want, at), _excerpt(got, at))
+
+
+def _kind(value):
+    if isinstance(value, bool):
+        return "boolean"
+    if isinstance(value, (int, float)):
+        return "number"
+    return type(value).__name__
+
+
+def _short(value):
+    text = json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= 60 else text[:57] + "..."
+
+
+def value_difference(want, got, path="$"):
+    """None when two JSON values are the same, else the first place they differ.
+    Key order does not matter; true is not 1."""
+    if isinstance(want, dict) and isinstance(got, dict):
+        for key in list(want) + [k for k in got if k not in want]:
+            if key not in got:
+                return "%s: key %s is missing" % (path, json.dumps(key))
+            if key not in want:
+                return "%s: key %s is not expected" % (path, json.dumps(key))
+            found = value_difference(want[key], got[key], "%s.%s" % (path, key))
+            if found:
+                return found
+        return None
+    if isinstance(want, list) and isinstance(got, list):
+        for n, (a, b) in enumerate(zip(want, got)):
+            found = value_difference(a, b, "%s[%d]" % (path, n))
+            if found:
+                return found
+        if len(want) != len(got):
+            return "%s: %d items, expected %d" % (path, len(got), len(want))
+        return None
+    if _kind(want) == _kind(got) and want == got:
+        return None
+    return "%s: expected %s, got %s" % (path, _short(want), _short(got))
+
+
+def json_difference(want, got):
+    """Compare by value. If the expected output is not JSON (an operation that failed), compare bytes."""
+    try:
+        want_value = json.loads(want)
+    except ValueError:
+        return text_difference(want, got)
+    try:
+        got_value = json.loads(got)
+    except ValueError as problem:
+        return "output is not valid JSON (%s)" % problem
+    found = value_difference(want_value, got_value)
+    return None if found is None else "JSON differs at " + found
+
+
+def _read(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def compare(name, result, want, want_code):
+    """The problems with one operation's result, or an empty list."""
+    if result is None:
+        return ["timed out after %d seconds" % TIMEOUT]
+    got, code, err = result
+    problems = []
+    if code != want_code:
+        problems.append("exit code %d, expected %s" % (code, json.dumps(want_code)))
+    found = (json_difference if name == "json" else text_difference)(want, got)
+    if found:
+        problems.append(found)
+    if problems and err.strip():
+        problems.append("stderr: " + err.strip().splitlines()[-1].decode("utf-8", "replace"))
+    return problems
+
+
+def check(case, here, reader):
+    """Run a case and compare. Return (number of checks, list of mismatch lines)."""
+    ops = operations(here)
+    expected = os.path.join(here, "expected")
+    codes, codes_problem = {}, None
+    try:
+        codes = json.loads(_read(os.path.join(expected, "exit.json")))
+        if not isinstance(codes, dict):
+            codes_problem = "expected/exit.json is not a JSON object"
+    except FileNotFoundError:
+        codes_problem = "expected/exit.json is missing"
+    except ValueError as problem:
+        codes_problem = "expected/exit.json is not valid JSON (%s)" % problem
+    lines = []
+    for name, args in ops:
+        problems = []
+        want_path = os.path.join(expected, name + ".out")
+        want = _read(want_path) if os.path.exists(want_path) else None
+        if want is None:
+            problems.append("expected/%s.out is missing" % name)
+        if codes_problem:
+            problems.append(codes_problem)
+        elif name not in codes:
+            problems.append("expected/exit.json has no exit code for %s" % name)
+        if not problems:
+            problems = compare(name, run(reader, args, here), want, codes[name])
+        if problems:
+            lines.append("%s %s: %s" % (case, name, "; ".join(problems)))
+    return len(ops), lines
+
+
+def write(case, here, reader):
+    """Replace a case's expected/ folder with what the reader prints. Return a problem line or None."""
+    results = {}
+    for name, args in operations(here):
+        result = run(reader, args, here)
+        if result is None:
+            return "%s %s: timed out after %d seconds; nothing written for this case" % (case, name, TIMEOUT)
+        results[name] = result
+    expected = os.path.join(here, "expected")
+    os.makedirs(expected, exist_ok=True)
+    for old in os.listdir(expected):
+        if old.endswith(".out") and old[:-len(".out")] not in results:
+            os.remove(os.path.join(expected, old))
+    for name, (got, _, _) in results.items():
+        with open(os.path.join(expected, name + ".out"), "wb") as handle:
+            handle.write(got)
+    with open(os.path.join(expected, "exit.json"), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps({name: code for name, (_, code, _) in results.items()}, indent=2) + "\n")
+    return None
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Run the WHOM.md conformance kit against a reader.")
+    parser.add_argument("--reader", required=True, help='the command that runs your reader, e.g. "python3 whom.py"')
+    parser.add_argument("--case", help="run only the case with this folder name")
+    parser.add_argument("--write", action="store_true", help="write each case's expected/ folder from this reader")
+    options = parser.parse_args(argv)
+    reader = reader_command(options.reader)
+    if not reader:
+        parser.error("--reader is empty")
+    found = os.listdir(CASES) if os.path.isdir(CASES) else []
+    cases = sorted(d for d in found if not d.startswith(".") and os.path.isdir(os.path.join(CASES, d)))
+    if options.case is not None:
+        if options.case not in cases:
+            parser.error("no case named %r in %s" % (options.case, CASES))
+        cases = [options.case]
+    if not cases:
+        print("no cases in %s" % CASES, file=sys.stderr)
+        return 1
+    total, lines = 0, []
+    try:
+        for case in cases:
+            here = os.path.join(CASES, case)
+            if not os.path.exists(os.path.join(here, "input.whom.md")):
+                total += 1
+                lines.append("%s: input.whom.md is missing" % case)
+                print(lines[-1])
+                continue
+            if options.write:
+                found = write(case, here, reader)
+                total += 1
+                if found:
+                    lines.append(found)
+                    print(found)
+                continue
+            checks, found = check(case, here, reader)
+            total += checks
+            lines += found
+            for line in found:
+                print(line)
+    except CannotRun as problem:
+        print("cannot run the reader %r: %s" % (options.reader, problem), file=sys.stderr)
+        return 2
+    if options.write:
+        print("wrote expected/ for %d of %d cases" % (total - len(lines), len(cases)))
+    else:
+        print("%d cases, %d checks, %d failed" % (len(cases), total, len(lines)))
+    return 1 if lines else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
