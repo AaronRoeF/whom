@@ -52,7 +52,8 @@ arguments to see it.
   file with a byte-order mark and CRLF line endings. Some `merge-*` cases
   must be refused: the reader prints nothing and exits 1.
 - `heading-*`: private notes under a heading that is not exactly
-  `## Private`. No record may hold them.
+  `## Private`. No record may hold them. Also which headings `lint` counts
+  as a problem, and which are the owner's own.
 - `lint-*`: slips that `lint` must count as a problem.
 - `trim-*`: a record cut to a size limit and cut again.
 

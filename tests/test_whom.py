@@ -2013,6 +2013,49 @@ class FinalReview(unittest.TestCase):
             self.assertEqual(whom.serve(read(name)), read(name), name)
         self.assertEqual(whom.lint(FILE, file=True), [])
 
+    # --- C53
+    def test_c53_a_heading_of_the_owners_inside_a_section_of_the_owners_is_not_reported(self):
+        text = maya_file() + "\n## Working rules\n### Notes\n- One.\n\nSub\n---\n- Two.\n# Big\n####Deep\n"
+        self.assertEqual(whom.lint(text, file=True), [])
+        self.assertNotIn("One.", whom.serve(text))
+
+    def test_c53_a_heading_inside_a_served_section_is_reported_since_it_ends_the_section(self):
+        text = swap(maya_file(), "\n## History\n", "\n### Notes\n- Likes hiking. [call 2026-11-20]\n\n## History\n")
+        problems = whom.lint(text, file=True)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("not served", problems[0])
+        self.assertNotIn("Likes hiking", whom.serve(text))
+
+    def test_c53_a_heading_that_names_a_section_and_is_not_exact_is_reported_wherever_it_is(self):
+        for heading in ("### Private", "# History", "##Open", " ## Mutual", "## who", "PRIVATE\n---", "### WHO"):
+            text = maya_file() + "\n## Working rules\n- One.\n" + heading + "\n" + self.NOTE
+            problems = whom.lint(text, file=True)
+            self.assertEqual(len(problems), 1, (heading, problems))
+            self.assertNotIn(self.SECRET, whom.serve(text), heading)
+
+    def test_c53_the_word_private_as_a_line_that_is_no_heading_is_reported(self):
+        for line in ("**Private**", "_Private_", "Private:", "__private__:", "- **Private**", "*PRIVATE*"):
+            text = maya_file() + "\n" + line + "\n" + self.NOTE
+            problems = whom.lint(text, file=True)  # the note under it reads as a line of the section above, and is served
+            self.assertEqual(["is not a heading" in p for p in problems].count(True), 1, (line, problems))
+            self.assertIn(self.SECRET, whom.serve(text))  # the reader cannot know: lint is what tells the owner
+        inside = maya_file() + "\n## Working rules\n**Private**\n" + self.NOTE  # in the owner's section: not served
+        self.assertEqual(whom.lint(inside, file=True), [])
+
+    def test_c53_a_line_that_begins_changed_private_notes_is_a_private_change_entry_dated_or_not(self):
+        for leak in ("- 2026-11-27:\tChanged private notes: SECRETFACT. [owner 2026-11-27]",
+                     "- Changed private notes: SECRETFACT. [owner 2026-11-27]",
+                     "- changed  private notes SECRETFACT [owner 2026-11-27]",
+                     "- 2026-11-27:Changed private notes: SECRETFACT. [owner 2026-11-27]"):
+            text = swap(FILE, "## History\n", "## History\n" + leak + "\n")
+            self.assertNotIn(self.SECRET, whom.serve(text), leak)
+            self.assertNotIn(self.SECRET, json.dumps(whom.to_json(text)), leak)
+            self.assertNotIn(self.SECRET, whom.trim(text, 900), leak)
+            self.assertEqual(["private notes" in p for p in whom.lint(text, file=True)], [True], leak)
+        good = swap(FILE, "## History\n", "## History\n" + whom.private_change_line("2026-11-27", "owner") + "\n")
+        self.assertEqual(whom.lint(good, file=True), [])
+        self.assertIn("Changed private notes.", whom.serve(good))
+
     # --- C41
     def test_c41_white_space_before_the_words_does_not_hide_a_private_change_entry(self):
         leak = "- 2026-11-27:  Changed private notes: SECRETFACT. [owner 2026-11-27]\n"

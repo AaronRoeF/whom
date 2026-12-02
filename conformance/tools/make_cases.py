@@ -390,6 +390,30 @@ def build():
          "and since its name is not Private the record does not say `private: yes`", maya_file() + "\n# Notes to self\n" + note)
     served = whom.serve(cases["heading-second-title-line"][1]["input.whom.md"])
     assert "Under pressure" not in served and "private:" not in served and "# Maya Torres\n" in served
+    own = maya_file() + "\n## Working rules\n### Notes\n- Reply within a day.\n\nLater\n-----\n- Ask about the board.\n"
+    case("heading-of-the-owners-inside-their-own-section", "a `###` heading or an underlined line inside a section of the owner's "
+         "is the owner's: lint --file reports nothing, and no record holds what is under it", own)
+    assert problems("heading-of-the-owners-inside-their-own-section", file=True) == [] and "Reply within" not in whom.serve(own)
+    ended = swap(maya_file(), "\n## History\n", "\n### Notes\n- Likes hiking. [call 2026-11-20]\n\n## History\n")
+    case("heading-inside-a-served-section", "a `###` heading inside Who ends that section: what follows is not served, and "
+         "lint --file reports the heading", ended)
+    assert len(problems("heading-inside-a-served-section", file=True)) == 1 and "Likes hiking" not in whom.serve(ended)
+    named = maya_file() + "\n## Working rules\n- Reply within a day.\n### Private\n" + note + "# History\n" + note + "## who\n" + note
+    case("heading-that-names-a-section-inexactly", "a heading that names Private or one of the four sections and is not written "
+         "exactly (`### Private`, `# History`, `## who`) is reported wherever it is, here inside a section of the owner's", named)
+    assert len(problems("heading-that-names-a-section-inexactly", file=True)) == 3
+    stand_in = maya_file() + "\n**Private**\n" + swap(note, "- ", "")
+    case("lint-private-as-emphasis", "`**Private**` is not a heading: lint --file reports the line, because what follows it is "
+         "still read as part of the section above", stand_in)
+    assert len(problems("lint-private-as-emphasis", file=True)) == 1
+    loose = ("- Changed private notes: under pressure to show results. [owner 2026-11-27]\n"
+             "- 2026-11-27:\tChanged private notes: her manager is leaving. [owner 2026-11-27]\n")
+    case("r25-private-change-entry-undated-or-after-a-tab", "a History line that begins `Changed private notes` is a private change "
+         "entry with a date or without, and with a tab after the date's colon: lint reports each that holds more than the sentence, "
+         "and no record holds it", swap(FILE, "## History\n", "## History\n" + loose))
+    assert len(problems("r25-private-change-entry-undated-or-after-a-tab", file=True)) == 2
+    for made in (whom.serve(cases["r25-private-change-entry-undated-or-after-a-tab"][1]["input.whom.md"]),):
+        assert "under pressure" not in made and "her manager" not in made
     spaced = "- 2026-11-27:  Changed private notes: under pressure to show results. [owner 2026-11-27]\n"
     case("r25-private-change-entry-after-two-spaces", "white space before the words does not hide a private change entry that "
          "holds more than the sentence: lint reports it and no record holds it", swap(FILE, "## History\n", "## History\n" + spaced))

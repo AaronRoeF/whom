@@ -67,6 +67,9 @@ UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")  # under a line of text, it m
 LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)")
 OTHER_BULLET = re.compile(r"^[ \t]*(?:[*+]|\d+[.)])[ \t]")  # a list item Markdown accepts and this format does not
 # The keys that open the front matter, in the order the format lists them. `private` is written after `quotes`.
+NAMED = {name.lower() for name in SECTIONS} | {"private"}  # the names a heading must be written exactly to carry
+# A line that is the word Private made to look like a heading, with emphasis or a colon. It starts no section.
+STAND_IN = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?[*_`~ \t]*private[*_`~ \t]*:?[*_`~ \t]*$", re.IGNORECASE)
 HEADER_KEYS = ("whom", "owner", "as_of", "since", "fresh_until", "identity", "quotes")
 
 
@@ -219,7 +222,8 @@ def _outline(body):
     underline that makes the line above it a heading). Every `owner`
     heading starts a section of the owner's, whose lines no record holds. So
     a heading that is nearly right, like `### Private`, hides what is under
-    it: the reader fails closed.
+    it: the reader fails closed. An `owner` mark also holds the heading's
+    words as written, which may be the name of one of the four sections.
     """
     marks, titled, started = [None] * len(body), False, False
     for n, line in enumerate(body):
@@ -229,11 +233,11 @@ def _outline(body):
             marks[n], titled = ("title", line[2:].strip()), True
         elif HEADING.match(line):
             name = _heading_name(line)
-            marks[n], started = ("owner", line.strip() if name in SECTIONS else name), True
+            marks[n], started = ("owner", line.strip() if name in SECTIONS else name, name), True
         elif (UNDERLINE.match(line) and n and body[n - 1].strip() and marks[n - 1] is None
               and not LIST_ITEM.match(body[n - 1])):
             name = body[n - 1].strip()
-            marks[n - 1], marks[n], started = ("owner", name + " " + line.strip() if name in SECTIONS else name), ("under", None), True
+            marks[n - 1], marks[n], started = ("owner", name + " " + line.strip() if name in SECTIONS else name, name), ("under", None), True
     return marks
 
 
@@ -242,14 +246,19 @@ def parse(text):
 
     `sections` holds the four sections the format defines. Any other heading
     starts a section of the owner's: its name is listed in `private` and its
-    content is not interpreted (`_outline`). `headings` lists the heading
-    lines that are not `## ` and a name, `bullets` the list items under a
+    content is not interpreted (`_outline`). `headings` lists the headings
+    lint reports, each as (line, why): one that names a section of the format
+    or Private and is not written exactly, and one that is not `## ` and a
+    name inside one of the four sections, which it ends. A heading of the
+    owner's inside a section of the owner's is theirs and is not listed.
+    `stand_ins` lists the served lines that are the word Private and no
+    heading. `bullets` lists the list items under a
     section that do not start with `- `, and `front` each front-matter line
     as (key, value as written); lint reports from them.
     """
     front, body = _split(text)
     record = {"meta": _front_matter(front), "title": None, "sections": {}, "order": [], "private": [], "notes": [],
-              "headings": [], "bullets": [],
+              "headings": [], "bullets": [], "stand_ins": [],
               "front": [tuple(part.strip() for part in line.split(":", 1)) for line in front if ":" in line]}
     section, item, private = None, None, False
     for raw, mark in zip(body, _outline(body)):
@@ -259,18 +268,24 @@ def parse(text):
         if mark and mark[0] == "under":
             continue
         if mark:
+            inside = section if not private else None  # the served section this heading ends, if any
             section, private = mark[1], mark[0] == "owner"
             record["order"].append(section)
             if private:
                 record["private"].append(section)
-                if not re.match(r"## \S", raw):
-                    record["headings"].append(raw.strip())
+                exact = bool(re.match(r"## \S", raw))
+                if mark[2].lower() in NAMED and not (exact and mark[2].lower() == "private"):
+                    record["headings"].append((raw.strip(), "name"))
+                elif inside and not exact:
+                    record["headings"].append((raw.strip(), inside))
             else:
                 record["sections"][section] = []
             item = None
             continue
         if private or not raw.strip():
             continue
+        if STAND_IN.match(raw):
+            record["stand_ins"].append(raw.strip())
         if raw.startswith("- ") and section:
             item = {"line": raw[2:].strip(), "sub": []}
             record["sections"][section].append(item)
@@ -529,15 +544,18 @@ def _is_date(text):
 def _private_leak(item):
     """Whether a History item tries to be a private change entry and is not exactly one (SPEC section 11.1).
 
-    It is dated, begins with the words `changed private notes` in any capitals
-    and spacing, and holds something besides the sentence and one-word source
-    labels: more text, a line under it, or a label of several words. Any of
-    those may carry what the private notes say, so lint reports the item and
-    no record holds it (`_without_leaks`).
+    It begins with the words `changed private notes` in any capitals and
+    spacing, with a date before them or none, whatever white space follows
+    the date's colon. And it is not the entry itself: it has no date, or it
+    holds something besides the sentence and one-word source labels (more
+    text, a line under it, a label of several words). Any of those may carry
+    what the private notes say, so lint reports the item and no record
+    holds it (`_without_leaks`).
     """
     entry = read_entry(item)
-    return bool(entry["date"] and PRIVATE_ENTRY.match(entry["text"]) and (
-        entry["text"] != PRIVATE_CHANGE + "." or item["sub"]
+    words = re.sub(r"^%s(?: \d{2}:\d{2})?:\s*" % DATE, "", _claim(item["line"])[0])
+    return bool(PRIVATE_ENTRY.match(words) and (
+        not entry["date"] or entry["text"] != PRIVATE_CHANGE + "." or item["sub"]
         or any(len(source["label"].split()) != 1 for source in entry["sources"])))
 
 
@@ -621,9 +639,15 @@ def lint(text, file=False):
             say("front matter: `pinned` lists `%s`, which is not a person key (%s)" % (key, ", ".join(PERSON_KEYS)))
     if not record["title"]:
         say("the body must start with a `# ` title")
-    for line in record["headings"]:
-        say("the heading `%s` is not `## ` and a name. What is under it is kept out of every record, as a section "
-            "of the owner's is; write `## Private` for private notes" % " ".join(line.split()))
+    for line, why in record["headings"]:
+        if why == "name":
+            say("the heading `%s` names a section and is not written exactly, as `## Name`. What is under it is kept "
+                "out of every record; write `## Private` for private notes" % " ".join(line.split()))
+        else:
+            say("the heading `%s` ends the %s section: what follows it is not served. Only `## ` and a name starts "
+                "a section" % (" ".join(line.split()), why))
+    for line in record["stand_ins"]:
+        say("the line `%s` is not a heading, so what follows it is served. Private notes go under `## Private`" % line)
     for section, line in record["bullets"]:
         say("%s: a list item starts with `- `; `%s` starts another way and is not read" % (section, line[:20]))
 

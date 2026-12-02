@@ -86,8 +86,18 @@ front matter
   space after it; and a line of text, not a list item, with a line under
   it that holds only `=` or only `-`. So a heading that is nearly right,
   such as `### Private`, ` ## Private`, `##Private` or `# Private`, hides
-  what is under it. It never lets it through. `whom.py lint` reports a
-  heading that is not `## ` and a name.
+  what is under it. It never lets it through.
+- `whom.py lint` reports two kinds of heading. One names Private or one of
+  the four sections, in any capitals, and is not written exactly as
+  `## Name`: `### Private`, `# History`, `##Open`, `## who`. The other is
+  any heading that is not `## ` and a name inside one of the four
+  sections: it ends that section, and what follows it is not served. A
+  heading inside a section of the owner's, such as `### Notes` under
+  `## Working rules`, is the owner's and is not reported.
+- A line that is only the word Private with emphasis or a colon
+  (`**Private**`, `_Private_`, `Private:`) is not a heading. What follows
+  it is read as before. `whom.py lint` reports the line where it would be
+  served, so the owner can write `## Private`.
 - In a record for a known person, nothing but list items follows the title.
   A record for an unknown or ambiguous person MAY say so in a line of plain
   text after the title (section 8).
@@ -860,13 +870,15 @@ Each source label on the entry MUST be one word, such as `owner`. A
 producer MUST NOT put text from the private notes in a source label: a
 label is one word, and one word can still say too much.
 
-`whom.py lint` reports a dated entry that begins with the words `changed
+`whom.py lint` reports a History line that begins with the words `changed
 private notes`, in any capitals, with any white space before and between
-them, and is not exactly that entry: it holds anything besides the
-sentence and its source tags, has a line under it, or has a source label
-of more than one word. The check catches extra text and a label of several
-words. It cannot tell what a one-word label says, and it does not see an
-entry with no date or in other words, so the rule above binds the
+them, and is not exactly that entry. The line counts with a date before
+the words or with none, whatever white space, a tab included, follows the
+date's colon. It is not exactly the entry when it has no date, holds
+anything besides the sentence and its source tags, has a line under it, or
+has a source label of more than one word. The check catches extra text and
+a label of several words. It cannot tell what a one-word label says, and
+it does not see an entry in other words, so the rule above binds the
 producer whatever lint reports.
 
 A program that makes a record from a file MUST leave every such entry out

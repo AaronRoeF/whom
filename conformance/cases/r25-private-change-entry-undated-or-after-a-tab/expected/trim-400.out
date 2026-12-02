@@ -1,0 +1,19 @@
+---
+whom: 0.2
+owner: Riley Chen
+as_of: 2026-11-28
+since: 2026-11-20
+fresh_until: 2026-12-05
+identity: confirmed
+quotes: no
+private: yes
+name: Dana Okafor
+emails: [dana@acme-robotics.example, dana.okafor@mail.example]
+org: Acme Robotics
+title: Head of Partnerships
+pinned: [title]
+max_chars: 400
+omitted: [who, history, mutual, open]
+---
+
+# Dana Okafor
