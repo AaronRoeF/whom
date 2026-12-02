@@ -159,13 +159,14 @@ stale when the consumer's date today, in its own time zone, is later than
 A record made by serving a file or cutting a record to a size limit keeps
 the version of the document it was made from, unless it holds something
 version 0.1 does not allow in a record: `since`, `pinned`, `private`, or a
-list item with a label (below). Then the program MUST write `0.2`. So a
-0.1 file with a Private section that holds content gives a record that
-says `0.2`, and a 0.1 record with none of these stays `0.1`. The test is
-made on the record as it is handed over: one cut down to its header
-(section 10, step 16) that no longer holds any of them keeps the version
-of the document it was cut from. A refresh writes `whom` with the other
-bookkeeping keys (section 11.3).
+list item with a label (below). Then the program MUST write `0.2`. A record
+that says `0.1` MUST NOT hold any of them. A file that says `0.1` MAY,
+since the record made from it says `0.2`. So a 0.1 file with a Private
+section that holds content gives a record that says `0.2`, and a 0.1 record
+with none of these stays `0.1`. The test is made on the record as it is
+handed over: one cut down to its header (section 10, step 16) that no
+longer holds any of them keeps the version of the document it was cut from.
+A refresh writes `whom` with the other bookkeeping keys (section 11.3).
 
 The person keys map onto JSContact (RFC 9553):
 

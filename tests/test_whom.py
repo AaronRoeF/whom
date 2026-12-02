@@ -339,6 +339,22 @@ class Rules(unittest.TestCase):
         self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.2")), [])
         self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.10")), ["front matter: `whom` must be 0.1 or 0.2"])
 
+    def test_a_0_1_record_holds_nothing_that_0_1_does_not_allow(self):
+        maya = read("maya-torres.whom.md")
+        self.assertEqual((whom.lint(maya), whom.parse(maya)["meta"]["whom"]), ([], "0.1"))  # precondition
+        holds = {"`since`": "emails: [maya@fernlight.example]\nsince: 2025-03-02",
+                 "`pinned`": "emails: [maya@fernlight.example]\npinned: [title]",
+                 "`private`": "emails: [maya@fernlight.example]\nprivate: yes",
+                 "a labeled list item": "emails: [maya@fernlight.example (work)]"}
+        for what, new in holds.items():
+            text = swap(maya, "emails: [maya@fernlight.example]", new)
+            problems = whom.lint(text)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("0.1", problems[0])
+            self.assertIn(what, problems[0])
+            self.assertEqual(whom.lint(text, file=True), [], what)  # a file may: the record made from it says 0.2
+            self.assertEqual(whom.lint(re.sub(r"(?m)^whom: .*$", "whom: 0.2", text, count=1)), [], what)
+
     def test_private_is_yes_or_left_out(self):
         marked = whom.serve(FILE)
         self.assertEqual(whom.lint(marked), [])
@@ -991,7 +1007,8 @@ class PersonKeys(unittest.TestCase):
 
     def test_a_list_item_is_compared_by_its_value_not_its_label(self):
         listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
-        labeled = swap(FRESH, listed, "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]")
+        fresh = re.sub(r"(?m)^whom: .*$", "whom: 0.2", FRESH, count=1)  # a 0.1 record holds no label
+        labeled = swap(fresh, listed, "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]")
         labeled = swap(labeled, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100 (mobile)"]\n')
         self.assertEqual(whom.lint(labeled), [])
         self.assertEqual(len(whom.to_json(labeled)["person"]["labels"]), 3)  # precondition: every item has a label

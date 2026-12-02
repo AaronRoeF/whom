@@ -316,17 +316,26 @@ def _private(text, meta):
         line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines)
 
 
+def _new_in_0_2(meta, private):
+    """What a record holds that a 0.1 record may not (SPEC section 3). An empty list when there is nothing.
+
+    `meta` is the record's front matter, and `private` whether it holds
+    `private`. The things are `since`, `pinned`, `private` and a labeled
+    item in `emails`, `phones` or `handles`.
+    """
+    found = ["`%s`" % key for key in ("since", "pinned") if key in meta] + (["`private`"] if private else [])
+    if any(split_label(str(item))[1] for key in LABELED_KEYS for item in meta.get(key) or []):
+        found.append("a labeled list item")
+    return found
+
+
 def _record_version(version, meta, private):
     """The version a record says, given the version of the document it was made from (SPEC section 3).
 
-    `meta` is the record's front matter, and `private` whether it says
-    `private: yes`. A 0.1 record may hold none of `since`, `pinned`,
-    `private` or a labeled list item, so a record that holds one says 0.2.
-    Any other record keeps the document's version.
+    A record that holds something a 0.1 record may not (`_new_in_0_2`) says
+    0.2. Any other record keeps the document's version.
     """
-    newer = private or "since" in meta or "pinned" in meta or any(
-        split_label(str(item))[1] for key in LABELED_KEYS for item in meta.get(key) or [])
-    return "0.2" if newer and str(version) == "0.1" else version
+    return "0.2" if _new_in_0_2(meta, private) and str(version) == "0.1" else version
 
 
 # ---------------------------------------------------------------- lint
@@ -380,6 +389,9 @@ def lint(text, file=False):
         for key in meta:
             if key not in DEFINED_KEYS:
                 say("front matter: `%s` is not a key the format defines. The owner's own keys stay in the file" % key)
+        newer = _new_in_0_2(meta, "private" in meta)
+        if str(meta.get("whom")) == "0.1" and newer:
+            say("front matter: a 0.1 record may not hold %s; a record that does says `whom: 0.2`" % ", ".join(newer))
     seen = [s for s in record["order"] if s in SECTIONS]
     if seen != sorted(seen, key=SECTIONS.index) or len(seen) != len(set(seen)):
         say("the sections %s must appear at most once each and in that order" % ", ".join(SECTIONS))
