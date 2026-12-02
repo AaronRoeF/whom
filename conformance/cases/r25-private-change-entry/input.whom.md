@@ -10,6 +10,7 @@ name: Dana Okafor
 emails: [dana@acme-robotics.example, dana.okafor@mail.example]
 org: Acme Robotics
 title: Head of Partnerships
+pinned: [title]
 relationship: customer
 met: 2024-10-12
 tags: [sponsor, summit-2027]
@@ -30,6 +31,7 @@ Sponsor contact. Keep her copied on anything about the keynote.
 - Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
 - Kept: Send Dana the 2026 attendance figures. [mail 2026-10-21]
 - 2026-12-03 10:00: Contract review call. [calendar 2026-11-28]
+- 2026-11-24: Changed title from Partnerships Manager to Head of Partnerships. [owner 2026-11-24]
 - 2026-11-20: Call. Dana raised the program committee; I said I would think about it. [meeting-notes 2026-11-20]
 - 2026-11-17: Email. Dana agreed to the gold sponsorship. [mail 2026-11-17]
 

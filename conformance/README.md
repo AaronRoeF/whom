@@ -49,7 +49,12 @@ arguments to see it.
   full fresh record, the owner's edits, a refresh that must change nothing or
   must fail, clock times that must not order the log, every kind of change
   entry in the JSON view, how a value is quoted when it is written, and a
-  file with a byte-order mark and CRLF line endings.
+  file with a byte-order mark and CRLF line endings. Some `merge-*` cases
+  must be refused: the reader prints nothing and exits 1.
+- `heading-*`: private notes under a heading that is not exactly
+  `## Private`. No record may hold them.
+- `lint-*`: slips that `lint` must count as a problem.
+- `trim-*`: a record cut to a size limit and cut again.
 
 To see what each case pins:
 
@@ -81,7 +86,8 @@ cases stay as they are.
 What counts as a match:
 
 - Standard output must match `expected/` byte for byte: UTF-8, with `\n` line
-  endings.
+  endings. A merge of a file with CRLF line endings is the exception to the
+  line endings: the file comes back with the endings it had.
 - `lint` and `lint-file` are compared by their exit code and their first line
   only: `input.whom.md: ok`, or `input.whom.md: N problem(s)` with the same
   count. The lines after it, one for each problem, are not compared. How a

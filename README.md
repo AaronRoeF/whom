@@ -318,7 +318,9 @@ private.
     The line goes away at the next refresh once the two agree.
   - **Addresses and numbers keep their labels,** as on a contact card:
     `+1 555 0187 (mobile)`. Items are compared without the label, so a
-    refresh never adds a number you already have under another label.
+    refresh never adds the same number written the same way under another
+    label. Only capitals and spacing are ignored: `+15550187` is a
+    different number to a program, so a good tool writes numbers one way.
 
   See [SPEC.md, section 11.3](SPEC.md#113-refreshing).
 
@@ -516,7 +518,7 @@ Every person and company in [`examples/`](examples) is invented.
 | [dana-okafor.whom.md](examples/dana-okafor.whom.md) | A full record: all four sections, labeled Who lines, an interaction log, a `Next:` line, an Open line marked `done`, a superseded Mutual entry, a proposed one, quotes as evidence. Riley's view of Dana. |
 | [riley-chen.whom.md](examples/riley-chen.whom.md) | Dana's view of Riley. Different notes, mirrored Open lines, and the same gold-sponsorship Mutual entry with the same match code. |
 | [dana-okafor.small.whom.md](examples/dana-okafor.small.whom.md) | The first record after `whom.py trim --max-chars 900`. |
-| [dana-okafor.file.whom.md](examples/dana-okafor.file.whom.md) | A file: the four sections, a `## Private` section for what's sensitive, `since` (the date its values are known from), and the owner's own keys, meeting prep and ideas. Check it with `lint --file`; `serve` shows the record a program would get, which says `private: yes`. |
+| [dana-okafor.file.whom.md](examples/dana-okafor.file.whom.md) | A file: the four sections, a `## Private` section for what's sensitive, `since` (the date its values are known from), a pinned `title` with the change entry for it, and the owner's own keys, meeting prep and ideas. Check it with `lint --file`; `serve` shows the record a program would get, which says `private: yes`. |
 | [sam-rivera.whom.md](examples/sam-rivera.whom.md) | A friend: labeled Who lines for family, interests and topics, a `Kept:` line in History, and a Mutual entry marked `done`. It says `whom: 0.1`, the version before this one, which a reader still accepts. |
 | [new-contact.whom.md](examples/new-contact.whom.md) | Someone who wrote yesterday. Identity is `probable`, the Who line and the one Open line are `unconfirmed`, and the unanswered question is a History fact, not an Open line. |
 | [unknown.whom.md](examples/unknown.whom.md) | Nothing on this person. |

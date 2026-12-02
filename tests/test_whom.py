@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -82,7 +83,8 @@ def maya_0_1():
 
 
 def pin(text, keys):
-    """The file with `keys` pinned. It says 0.2: a 0.1 record holds no `pinned`."""
+    """The file with `keys` pinned, and no other key. It says 0.2: a 0.1 record holds no `pinned`."""
+    text = re.sub(r"(?m)^pinned: .*\n", "", text, count=1)  # the file example pins a key of its own
     return swap(re.sub(r"(?m)^whom: .*$", "whom: 0.2", text, count=1), "\n---\n", "\npinned: [%s]\n---\n" % keys)
 
 
@@ -458,7 +460,7 @@ class ListLabels(unittest.TestCase):
         self.assertNotIn("labels", whom.to_json(FULL)["person"])
         text = swap(FULL, '["+1 555 0100"]', '["+1 555 0100 (mobile)"]')
         person = whom.to_json(text)["person"]
-        self.assertEqual((person["phones"], person["labels"]), (["+1 555 0100"], {"+1 555 0100": "mobile"}))
+        self.assertEqual((person["phones"], person["labels"]), (["+1 555 0100"], {"phones": {"+1 555 0100": "mobile"}}))
         self.assertEqual(person["emails"], whom.to_json(FULL)["person"]["emails"])
 
 
@@ -785,7 +787,8 @@ class Refresh(unittest.TestCase):
 
     def test_a_program_cannot_confirm_on_the_owners_behalf(self):
         pushy = swap(FRESH, "(unconfirmed) [mail 2026-12-04]", "[mail 2026-12-04]")
-        self.assertNotIn("Send the revised contract.", whom.merge(FULL, pushy))
+        found = [o for o in whom.to_json(whom.merge(FULL, pushy))["open"] if o["text"] == "Send the revised contract."]
+        self.assertEqual([o["confirmed"] for o in found], [False])  # written with the mark, never dropped (C51)
 
     def test_a_program_cannot_mark_a_promise_done_on_the_owners_behalf(self):
         pushy = swap(FRESH, "(unconfirmed) [mail 2026-12-04]", "(done, unconfirmed) [mail 2026-12-04]")
@@ -1007,6 +1010,7 @@ class PersonKeys(unittest.TestCase):
     EMAILS = CHANGED % "emails may also include d.okafor@acme-robotics.example."
     TITLE = CHANGED % "title may now be VP Partnerships."
     ADDED = "- 2026-12-05: Added d.okafor@acme-robotics.example to emails. [refresh 2026-12-05]"
+    OWNERS = "- 2026-11-24: Changed title from Partnerships Manager to Head of Partnerships. [owner 2026-11-24]"  # in FILE
     PINNED = pin(FULL, "emails, phones, title")
 
     def setUp(self):
@@ -1076,15 +1080,19 @@ class PersonKeys(unittest.TestCase):
         self.assertEqual(self.changed(merged), [])
         self.assertEqual(whom.lint(merged), [])
         # From then on the file holds it: a later value with no date does not replace it, and nothing is reported.
-        later = swap(swap(fresh, "title: VP Partnerships", "title: Chief of Staff"), "uid: dana-okafor-01", "uid: dana-okafor-02")
+        later = swap(swap(fresh, "title: VP Partnerships", "title: Chief of Staff"), "org: Acme Robotics", "org: Acme Robotics Inc")
         again = whom.merge(merged, later)
         self.assertEqual(whom.to_json(again)["person"], after)
         self.assertEqual((self.changed(again), self.log(again)), ([], self.log(merged)))
         # Pinned, the keys the program filled stay as they are too, and what it found now is reported.
-        again = whom.merge(pin(merged, "title, uid"), later)
+        again = whom.merge(pin(merged, "title, org"), later)
         self.assertEqual(whom.to_json(again)["person"], after)
-        self.assertEqual(self.changed(again), [self.CHANGED % "title may now be Chief of Staff.",
-                                               self.CHANGED % "uid may now be dana-okafor-02."])
+        self.assertEqual(self.changed(again), [self.CHANGED % "org may now be Acme Robotics Inc.",
+                                               self.CHANGED % "title may now be Chief of Staff."])
+        # A record with another `uid` is about someone else: it is refused, pinned or not (C45).
+        other = swap(fresh, "uid: dana-okafor-01", "uid: dana-okafor-02")
+        for file in (merged, pin(merged, "uid")):
+            self.assertRaises(whom.WhomError, whom.merge, file, other)
 
     def test_a_key_whose_undated_fresh_value_differs_gets_no_changed_line(self):
         differs = [key for key in self.offered if self.offered[key] != self.held[key]]
@@ -1168,7 +1176,8 @@ class PersonKeys(unittest.TestCase):
         labeled = swap(fresh, listed, "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]")
         labeled = swap(labeled, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100 (mobile)"]\n')
         self.assertEqual(whom.lint(labeled), [])
-        self.assertEqual(len(whom.to_json(labeled)["person"]["labels"]), 3)  # precondition: every item has a label
+        labels = whom.to_json(labeled)["person"]["labels"]
+        self.assertEqual(sum(len(found) for found in labels.values()), 3)  # precondition: every item has a label
         self.assertEqual(self.changed(whom.merge(self.PINNED, labeled)), [self.TITLE])
         self.assertEqual(self.log(whom.merge(FULL, labeled)), [])  # nothing to add: the file lists every value
         self.assertEqual(whom.to_json(whom.merge(FULL, labeled))["person"], self.held)
@@ -1193,7 +1202,8 @@ class PersonKeys(unittest.TestCase):
         self.assertEqual(self.log(self.merged), [self.ADDED])
         self.assertEqual(whom.merge(self.merged, FRESH), self.merged)
         once = whom.merge(FILE, FRESH)
-        self.assertEqual(self.log(once), [self.ADDED])
+        self.assertEqual(self.log(once), [self.ADDED, self.OWNERS])  # the entry the file had stays below the new one
+        self.assertEqual(self.changed(once), [self.TITLE])  # the file example pins `title`
         self.assertEqual(whom.merge(once, FRESH), once)
         self.assertEqual(self.changed(self.pinned), [self.EMAILS, self.TITLE])
         self.assertEqual(whom.merge(self.pinned, FRESH), self.pinned)
@@ -1204,7 +1214,7 @@ class PersonKeys(unittest.TestCase):
     def test_a_refreshed_file_and_its_record_conform(self):
         merged = whom.merge(FILE, FRESH)
         record = whom.serve(merged)
-        self.assertEqual([self.log(merged), self.log(record)], [[self.ADDED]] * 2)
+        self.assertEqual([self.log(merged), self.log(record)], [[self.ADDED, self.OWNERS]] * 2)
         self.assertEqual(whom.lint(merged, file=True), [])
         self.assertEqual(whom.lint(record), [])
         merged = whom.merge(pin(FILE, "emails, title"), FRESH)
@@ -1237,7 +1247,8 @@ class PersonKeys(unittest.TestCase):
     def test_a_refresh_never_changes_owner(self):
         fresh = swap(FRESH, "owner: Riley Chen", "owner: R. Chen")
         self.assertEqual(whom.to_json(FULL)["owner"], "Riley Chen")
-        merged = whom.merge(FULL, fresh)
+        self.assertRaises(whom.WhomError, whom.merge, FULL, fresh)  # a record made for another owner is refused (C45)
+        merged = whom.merge(FULL, swap(FRESH, "owner: Riley Chen", "owner: riley chen"))  # the same owner, typed another way
         self.assertIn("as_of: 2026-12-05", merged.splitlines())  # the refresh happened
         self.assertEqual(whom.to_json(merged)["owner"], "Riley Chen")
         self.assertEqual([line for line in self.changed(merged) if "owner" in line], [])
@@ -1520,9 +1531,13 @@ class PersonKeysAreText(unittest.TestCase):
         file = swap(maya_file(), "title: Founder\n", "title: Founder\nuid: 007\n")
         same = whom.merge(file, maya_fresh(uid='"007"'), last_seen={"uid": "007"})
         self.assertEqual(Evidence.log(same), [])
-        moved = whom.merge(file, maya_fresh("- 2026-12-01: Changed uid from 007 to 7. [contacts 2026-12-01]", uid='"7"'))
-        self.assertEqual(Evidence.log(moved), ["- 2026-12-01: Changed uid from 007 to 7. [contacts 2026-12-01]"])
-        self.assertEqual(whom.parse(moved)["meta"]["uid"], "7")
+        # `7` is not `007`: as text they differ, so the record is about someone else and is refused (C45).
+        other = maya_fresh("- 2026-12-01: Changed uid from 007 to 7. [contacts 2026-12-01]", uid='"7"')
+        self.assertRaises(whom.WhomError, whom.merge, file, other)
+        file = swap(maya_file(), "title: Founder\n", "title: 007\n")
+        moved = whom.merge(file, maya_fresh("- 2026-12-01: Changed title from 007 to 7. [contacts 2026-12-01]", title='"7"'))
+        self.assertEqual(Evidence.log(moved), ["- 2026-12-01: Changed title from 007 to 7. [contacts 2026-12-01]"])
+        self.assertEqual(whom.parse(moved)["meta"]["title"], "7")
 
 
 class WholeFile(unittest.TestCase):
@@ -1647,7 +1662,9 @@ class WholeFile(unittest.TestCase):
         # The person's details: a value the program gives no date for replaces nothing. A list gains an item,
         # after the ones the owner listed, and the log says so.
         self.assertNotIn("title: VP Partnerships", after)
-        self.assertEqual([line for line in after if line.startswith("- Changed: ")], [])
+        # The file pins `title`, so the fresh title is reported and nothing else is.
+        self.assertEqual([line for line in after if line.startswith("- Changed: ")],
+                         ["- Changed: title may now be VP Partnerships. (unconfirmed) [refresh 2026-12-05]"])
         self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example, d.okafor@acme-robotics.example]", after)
         self.assertIn("- 2026-12-05: Added d.okafor@acme-robotics.example to emails. [refresh 2026-12-05]", after)
         self.assertIn("- Last contact 2026-12-03, a call. [calendar 2026-12-03]", after)
@@ -1939,6 +1956,262 @@ class Changes(unittest.TestCase):
         record = whom.serve(swap(maya, history, only))
         self.assertNotIn("## History", record)
         self.assertEqual(whom.lint(record), [])
+
+
+class FinalReview(unittest.TestCase):
+    """The rulings of the final review of 0.2 (C40 to C52)."""
+
+    SECRET = "SECRETFACT"
+    NOTE = "- Under pressure, SECRETFACT her manager leaves. [call 2026-11-20]\n"
+    # Each is a way to write a Private heading that is not exactly `## Private`.
+    HEADINGS = [" ## Private", "   ## Private", "### Private", "# Private", "##\tPrivate", "##Private", "## Private",
+                "Private\n-------", "Private\n===", "## Private ##", "\t## Private", "###### private"]
+
+    def hidden(self, heading):
+        return maya_file() + "\n" + heading + "\n" + self.NOTE
+
+    # --- C40
+    def test_c40_notes_under_a_heading_that_is_not_exactly_private_are_never_served(self):
+        for heading in self.HEADINGS:
+            text = self.hidden(heading)
+            record = whom.serve(text)
+            self.assertNotIn(self.SECRET, record, heading)
+            self.assertNotIn(self.SECRET, json.dumps(whom.to_json(text)), heading)
+            self.assertNotIn(self.SECRET, whom.trim(text, 600), heading)
+            self.assertIn("\nprivate: yes\n", record, heading)
+            self.assertEqual(whom.lint(record), [], heading)
+            problems = whom.lint(text, file=True)
+            if heading == "## Private ##":  # `## ` and a name, with the `#` Markdown lets close a heading
+                self.assertEqual(problems, [])
+                continue
+            self.assertEqual(len(problems), 1, (heading, problems))
+            self.assertIn("heading", problems[0])
+
+    def test_c40_the_name_private_is_matched_in_any_case(self):
+        for heading in ("## private", "## PRIVATE"):
+            text = self.hidden(heading)
+            self.assertNotIn(self.SECRET, whom.serve(text))
+            self.assertIn("\nprivate: yes\n", whom.serve(text), heading)
+            self.assertIs(whom.to_json(text).get("private"), True)
+            self.assertEqual(whom.lint(text, file=True), [], heading)
+
+    def test_c40_a_refresh_leaves_such_a_section_as_written(self):
+        for heading in self.HEADINGS:
+            text = self.hidden(heading)
+            merged = whom.merge(text, maya_fresh())
+            self.assertTrue(merged.endswith("\n" + heading + "\n" + self.NOTE), heading)
+            self.assertNotIn(self.SECRET, whom.serve(merged), heading)
+
+    def test_c40_a_second_title_line_starts_a_section_of_the_owners(self):
+        text = self.hidden("# Notes to self")
+        self.assertEqual(whom.parse(text)["title"], "Maya Torres")
+        self.assertNotIn(self.SECRET, whom.serve(text))
+        self.assertNotIn("\nprivate:", whom.serve(text))  # the section is not named Private
+
+    def test_c40_the_four_sections_and_the_title_are_read_as_before(self):
+        for name in ("maya-torres.whom.md", "dana-okafor.whom.md", "sam-rivera.whom.md"):
+            self.assertEqual(whom.serve(read(name)), read(name), name)
+        self.assertEqual(whom.lint(FILE, file=True), [])
+
+    # --- C41
+    def test_c41_white_space_before_the_words_does_not_hide_a_private_change_entry(self):
+        leak = "- 2026-11-27:  Changed private notes: SECRETFACT. [owner 2026-11-27]\n"
+        text = swap(FILE, "## History\n", "## History\n" + leak)
+        self.assertNotIn(self.SECRET, whom.serve(text))
+        self.assertNotIn(self.SECRET, json.dumps(whom.to_json(text)))
+        self.assertTrue(any("private notes" in p for p in whom.lint(text, file=True)))
+
+    # --- C43
+    def test_c43_labels_are_kept_apart_for_each_list(self):
+        text = maya_file(emails="[a@x.example (work), b@x.example]", handles="[a@x.example (signal)]")
+        person = whom.to_json(text)["person"]
+        self.assertEqual(person["labels"], {"emails": {"a@x.example": "work"}, "phones": {"+1 555 0187": "mobile"},
+                                            "handles": {"a@x.example": "signal"}})
+        plain = whom.to_json(maya_file(emails="[a@x.example (work)]", phones="[+1 555 0187]"))["person"]
+        self.assertEqual(plain["labels"], {"emails": {"a@x.example": "work"}})  # a list with no label is left out
+
+    # --- C44
+    def test_c44_values_compare_by_case_and_white_space_and_nothing_else(self):
+        fresh = maya_fresh(emails="[MAYA@Fernlight.example]",
+                           phones='["+1  555 0187 (work)", "+15550187", "+1 (555) 0187"]')
+        merged = whom.merge(maya_file(), fresh)
+        self.assertIn('\nphones: ["+1 555 0187 (mobile)", "+15550187", "+1 (555) 0187"]\n', merged)
+        self.assertIn("\nemails: [maya@fernlight.example]\n", merged)
+
+    # --- C45
+    def test_c45_a_refresh_refuses_a_record_kept_by_another_owner(self):
+        with self.assertRaises(whom.WhomError) as raised:
+            whom.merge(maya_file(), maya_fresh(owner="Someone Else"))
+        self.assertIn("owner", str(raised.exception))
+        whom.merge(maya_file(), maya_fresh(owner="riley  chen"))  # case and white space do not count
+
+    def test_c45_a_refresh_refuses_a_record_with_another_uid(self):
+        with self.assertRaises(whom.WhomError) as raised:
+            whom.merge(maya_file(uid="007"), maya_fresh(uid="999"))
+        self.assertIn("uid", str(raised.exception))
+        self.assertIn('\nuid: "007"\n', whom.merge(maya_file(), maya_fresh(uid="007")))  # one side has none: filled
+        whom.merge(maya_file(uid="007"), maya_fresh())
+
+    def test_c45_the_command_prints_the_refusal_and_exits_1(self):
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [os.path.join(folder, name) for name in ("file.whom.md", "fresh.whom.md")]
+            for path, text in zip(paths, (maya_file(), maya_fresh(owner="Someone Else"))):
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = whom.main(["whom.py", "merge"] + paths)
+        self.assertEqual((code, out.getvalue()), (1, ""))
+        self.assertIn("owner", err.getvalue())
+
+    def test_c45_a_probable_record_adds_no_undated_list_item(self):
+        entry = "- 2026-11-30: Added +1 555 0142 (work) to phones. [contacts 2026-11-30]"
+        lists = dict(emails="[maya@fernlight.example, other.maya@elsewhere.example]",
+                     phones='["+1 555 0187 (mobile)", "+1 555 0142 (work)"]')
+        merged = whom.merge(maya_file(), maya_fresh(entry, identity="probable", **lists))
+        self.assertIn("\nemails: [maya@fernlight.example]\n", merged)
+        self.assertIn('\nphones: ["+1 555 0187 (mobile)", "+1 555 0142 (work)"]\n', merged)  # dated evidence applies
+        self.assertNotIn("other.maya", merged)
+        self.assertEqual(whom.merge(merged, maya_fresh(entry, identity="probable", **lists)), merged)
+        self.assertIn("other.maya", whom.merge(maya_file(), maya_fresh(entry, **lists)))  # a confirmed record adds it
+
+    # --- C46
+    def test_c46_a_pin_is_read_whatever_its_capitals(self):
+        fresh = maya_fresh("- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO")
+        for pin_as in ("[Title]", "[ TITLE ]", "title"):
+            text = swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: %s\n" % pin_as)
+            merged = whom.merge(text, fresh)
+            self.assertIn("\ntitle: Founder\n", merged, pin_as)
+            self.assertIn("- Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]", merged, pin_as)
+
+    def test_c46_a_refresh_refuses_a_pin_that_is_not_a_person_key(self):
+        fresh = maya_fresh("- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO")
+        for pin_as in ("title, org", "[titel]"):
+            text = swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: %s\n" % pin_as)
+            with self.assertRaises(whom.WhomError) as raised:
+                whom.merge(text, fresh)
+            self.assertIn("pinned", str(raised.exception))
+
+    def test_c46_a_refresh_refuses_a_pinned_key_that_is_not_in_lower_case(self):
+        fresh = maya_fresh("- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO")
+        text = swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\nPinned: [title]\n")
+        with self.assertRaises(whom.WhomError) as raised:
+            whom.merge(text, fresh)
+        self.assertIn("`pinned`", str(raised.exception))
+        problems = whom.lint(text, file=True)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("`Pinned`", problems[0])
+
+    # --- C47
+    def test_c47_cutting_a_cut_record_again_changes_nothing(self):
+        for size in range(0, len(FILE), 97):
+            once = whom.trim(FILE, size)
+            self.assertEqual(whom.trim(once, size), once, size)
+            self.assertEqual(whom.lint(once), [], size)
+        self.assertIn("\nquotes: yes\nprivate: yes\n", whom.serve(FILE))  # `private` has one place: after `quotes`
+        self.assertEqual(whom.serve(whom.serve(FILE)), whom.serve(FILE))
+
+    # --- C48
+    def test_c48_a_refresh_keeps_the_line_endings_and_the_byte_order_mark(self):
+        fresh = maya_fresh("- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO")
+        plain = whom.merge(maya_file(), fresh)
+        windows = "﻿" + maya_file().replace("\n", "\r\n")
+        merged = whom.merge(windows, fresh.replace("\n", "\r\n"))
+        self.assertEqual(merged, "﻿" + plain.replace("\n", "\r\n"))
+        self.assertNotIn("\r", whom.merge(maya_file(), fresh.replace("\n", "\r\n")))  # the file's endings, not the record's
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [os.path.join(folder, name) for name in ("file.whom.md", "fresh.whom.md")]
+            for path, text in zip(paths, (windows, fresh)):
+                with open(path, "w", encoding="utf-8", newline="") as handle:
+                    handle.write(text)
+            out = io.StringIO(newline="")
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(whom.main(["whom.py", "merge"] + paths), 0)
+        self.assertEqual(out.getvalue(), merged)
+
+    # --- C49
+    def test_c49_a_person_key_the_file_lacked_is_written_with_the_person_keys(self):
+        self.assertIn("\nrelationship: customer\nmet: 2024-10-12\ntags: [sponsor, summit-2027]\n---\n", FILE)  # the owner's keys
+        fresh = swap(FRESH, "org: Acme Robotics\n", 'phones: ["+1 555 0100 (mobile)"]\norg: Acme Robotics\nuid: dana-1\n')
+        fresh = swap(fresh, "quotes: no\n", "quotes: no\npurpose: weekly refresh\n")
+        front = whom.merge(FILE, fresh).split("\n---\n")[0].split("\n")
+        keys = [line.split(":")[0] for line in front[1:]]
+        own = [key for key in keys if key not in whom.DEFINED_KEYS]
+        self.assertEqual(own, ["relationship", "met", "tags"])
+        self.assertEqual(keys[-3:], own)  # nothing of the program's comes after the owner's keys
+        people = [key for key in keys if key in whom.PERSON_KEYS]
+        self.assertEqual(people, ["name", "emails", "phones", "org", "title", "uid"])  # in the order the format lists them
+        self.assertLess(keys.index("purpose"), keys.index("name"))  # a bookkeeping key goes with the bookkeeping keys
+
+    # --- C50
+    def lint_file(self, text):
+        return whom.lint(text, file=True)
+
+    def test_c50_a_list_item_that_does_not_start_with_a_hyphen_is_reported(self):
+        for bullet in ("* ", "+ ", "1. ", "2) "):
+            text = swap(maya_file(), "\n## Who\n- ", "\n## Who\n" + bullet)
+            problems = self.lint_file(text)
+            self.assertEqual(len(problems), 1, (bullet, problems))
+            self.assertIn("`- `", problems[0])
+
+    def test_c50_a_key_written_twice_is_reported(self):
+        problems = self.lint_file(swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\ntitle: CEO\n"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("`title`", problems[0])
+
+    def test_c50_a_date_that_is_no_day_is_reported(self):
+        header = lambda key, value: re.sub(r"(?m)^%s: .*$" % key, lambda _: "%s: %s" % (key, value), maya_file(since="2026-06-14"))
+        for key, value in (("as_of", "2026-13-45"), ("since", "2026-02-30"), ("fresh_until", "2026-00-10")):
+            problems = self.lint_file(header(key, value))
+            self.assertEqual(["`%s` must be a date" % key in p for p in problems], [True], (key, problems))
+
+    def test_c50_since_later_than_as_of_is_reported(self):
+        self.assertEqual(self.lint_file(maya_file(since="2026-11-28")), [])
+        problems = self.lint_file(swap(maya_file(since="2026-11-28"), "since: 2026-11-28", "since: 2026-11-29"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("`since`", problems[0])
+
+    def test_c50_a_list_without_brackets_that_holds_a_comma_is_reported(self):
+        unlinted = lambda value: swap(maya_file(), "emails: [maya@fernlight.example]", "emails: " + value)
+        problems = self.lint_file(unlinted("a@x.example, b@x.example"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("`emails`", problems[0])
+        self.assertEqual(self.lint_file(unlinted("a@x.example")), [])
+        self.assertEqual(self.lint_file(unlinted('"Torres, Maya <maya@fernlight.example>"')), [])  # one quoted item
+
+    def test_c50_a_bracket_that_is_not_closed_is_reported(self):
+        problems = self.lint_file(swap(maya_file(), "emails: [maya@fernlight.example]", "emails: [a@x.example, b@x.example"))
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("`emails`", problems[0])
+
+    # --- C51
+    def test_c51_an_open_line_the_fresh_record_does_not_mark_is_written_with_the_mark(self):
+        fresh = swap(FRESH, "Send the revised contract. (unconfirmed) [mail", "Send the revised contract. [mail")
+        merged = whom.merge(FILE, fresh)
+        found = [o for o in whom.to_json(merged)["open"] if o["text"] == "Send the revised contract."]
+        self.assertEqual([o["confirmed"] for o in found], [False])
+        self.assertEqual(whom.merge(merged, fresh), merged)
+        self.assertEqual(merged, whom.merge(FILE, FRESH))  # the same file as when the record marks the line itself
+
+    # --- C52
+    def test_c52_an_item_is_quoted_with_the_mark_it_does_not_hold(self):
+        self.assertEqual(whom._meta_line("handles", ['maya "the fern", clinic forum']),
+                         "handles: ['maya \"the fern\", clinic forum']")
+        self.assertEqual(whom._meta_line("handles", ["it's maya, clinic forum"]), "handles: [\"it's maya, clinic forum\"]")
+        for items in (['maya "the fern", clinic forum'], ["it's maya, clinic forum"], ['"maya"'], ["'maya'"],
+                      ['say "hi": it\'s me'], ["a", 'b "c", d', "e, f"]):
+            line = whom._meta_line("handles", items)
+            self.assertEqual(whom._front_matter([line])["handles"], items, line)
+
+    def test_c52_an_item_with_both_marks_and_a_comma_is_not_written(self):
+        with self.assertRaises(whom.WhomError):
+            whom._meta_line("handles", ['it\'s "maya", clinic forum'])
+
+    def test_c52_the_file_example_shows_a_change_entry_and_a_pinned_key(self):
+        view = whom.to_json(FILE)
+        self.assertEqual(len([h for h in view["history"] if "change" in h]), 1)
+        self.assertTrue(view.get("pinned"))
+        self.assertEqual(whom.lint(FILE, file=True), [])
 
 
 class ConformanceKit(unittest.TestCase):

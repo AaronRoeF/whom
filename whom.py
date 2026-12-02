@@ -16,6 +16,7 @@ is what a program is handed: the four sections and nothing private.
 This file is the executable form of SPEC.md. Where the two disagree, that is a
 bug in one of them: please report it.
 """
+import datetime
 import hashlib
 import json
 import re
@@ -57,7 +58,16 @@ UNCONFIRMED = re.compile(r"\s*\(unconfirmed\)$")
 LIST_LABEL = re.compile(r"^(.*\S) \(([a-z][a-z -]{0,19})\)$")  # `+1 555 0142 (mobile)`: a value and its label
 LABELED_KEYS = ("emails", "phones", "handles")  # the list keys whose items may carry a label
 PRIVATE_CHANGE = "Changed private notes"  # a change to the Private section is logged as these words and a period
-PRIVATE_ENTRY = re.compile(r"^changed\s+private\s+notes", re.IGNORECASE)  # what lint takes for an attempt at one
+PRIVATE_ENTRY = re.compile(r"^\s*changed\s+private\s+notes", re.IGNORECASE)  # what lint takes for an attempt at one
+# A line Markdown shows as a heading: one to six `#` and then white space or the end of the line, however far
+# the line is indented. A line that starts `##` with no space after is taken for one too, so a slip of the hand
+# never puts the notes under it into a record.
+HEADING = re.compile(r"^[ \t]*(?:#{1,6}(?=[ \t]|$)|##)")
+UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")  # under a line of text, it makes that line a heading
+LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])(?:[ \t]|$)")
+OTHER_BULLET = re.compile(r"^[ \t]*(?:[*+]|\d+[.)])[ \t]")  # a list item Markdown accepts and this format does not
+# The keys that open the front matter, in the order the format lists them. `private` is written after `quotes`.
+HEADER_KEYS = ("whom", "owner", "as_of", "since", "fresh_until", "identity", "quotes")
 
 
 class WhomError(ValueError):
@@ -195,37 +205,80 @@ def _same(text):
     return " ".join(text.lower().split())
 
 
+def _heading_name(line):
+    """The words of a heading line: without the `#` before them, and without the `#` Markdown lets close it."""
+    return re.sub(r"[ \t]+#+[ \t]*$", "", line.strip().lstrip("#")).strip()
+
+
+def _outline(body):
+    """What each body line is: None for an ordinary line, else (kind, name) (SPEC section 2).
+
+    The kinds are `title` (the first `# ` line, before any section), `section`
+    (exactly `## ` and one of the four names), `owner` (any other line that
+    Markdown shows as a heading, or that starts `##`), and `under` (the
+    underline that makes the line above it a heading). Every `owner`
+    heading starts a section of the owner's, whose lines no record holds. So
+    a heading that is nearly right, like `### Private`, hides what is under
+    it: the reader fails closed.
+    """
+    marks, titled, started = [None] * len(body), False, False
+    for n, line in enumerate(body):
+        if line.startswith("## ") and line[3:].strip() in SECTIONS:
+            marks[n], started = ("section", line[3:].strip()), True
+        elif line.startswith("# ") and not titled and not started:
+            marks[n], titled = ("title", line[2:].strip()), True
+        elif HEADING.match(line):
+            name = _heading_name(line)
+            marks[n], started = ("owner", line.strip() if name in SECTIONS else name), True
+        elif (UNDERLINE.match(line) and n and body[n - 1].strip() and marks[n - 1] is None
+              and not LIST_ITEM.match(body[n - 1])):
+            name = body[n - 1].strip()
+            marks[n - 1], marks[n], started = ("owner", name + " " + line.strip() if name in SECTIONS else name), ("under", None), True
+    return marks
+
+
 def parse(text):
     """Parse a document into a plain dict. Raises WhomError if it has no usable shape.
 
-    `sections` holds the four sections the format defines. Any other `## `
-    section is the owner's private notes: its name is listed in `private`
-    and its content is not interpreted.
+    `sections` holds the four sections the format defines. Any other heading
+    starts a section of the owner's: its name is listed in `private` and its
+    content is not interpreted (`_outline`). `headings` lists the heading
+    lines that are not `## ` and a name, `bullets` the list items under a
+    section that do not start with `- `, and `front` each front-matter line
+    as (key, value as written); lint reports from them.
     """
     front, body = _split(text)
-    record = {"meta": _front_matter(front), "title": None, "sections": {}, "order": [], "private": [], "notes": []}
+    record = {"meta": _front_matter(front), "title": None, "sections": {}, "order": [], "private": [], "notes": [],
+              "headings": [], "bullets": [],
+              "front": [tuple(part.strip() for part in line.split(":", 1)) for line in front if ":" in line]}
     section, item, private = None, None, False
-    for raw in body:
-        if raw.startswith("## "):
-            section = raw[3:].strip()
+    for raw, mark in zip(body, _outline(body)):
+        if mark and mark[0] == "title":
+            record["title"] = mark[1]
+            continue
+        if mark and mark[0] == "under":
+            continue
+        if mark:
+            section, private = mark[1], mark[0] == "owner"
             record["order"].append(section)
-            private = section not in SECTIONS
             if private:
                 record["private"].append(section)
+                if not re.match(r"## \S", raw):
+                    record["headings"].append(raw.strip())
             else:
                 record["sections"][section] = []
             item = None
             continue
         if private or not raw.strip():
             continue
-        if raw.startswith("# "):
-            record["title"] = raw[2:].strip()
-        elif raw.startswith("- ") and section:
+        if raw.startswith("- ") and section:
             item = {"line": raw[2:].strip(), "sub": []}
             record["sections"][section].append(item)
         elif re.match(r"^\s+- ", raw) and item is not None:
             item["sub"].append(raw.strip()[2:].strip())
         else:
+            if section and OTHER_BULLET.match(raw):
+                record["bullets"].append((section, raw.strip()))
             record["notes"].append(raw.strip())
     return record
 
@@ -440,10 +493,37 @@ def _private(text, meta):
 
     It does when the Private section holds a line that is not blank, or when
     the document already says so. A mark once written stays: a wrong one costs
-    little, and a lost one hides that the record is partial.
+    little, and a lost one hides that the record is partial. The section's
+    name is read in any capitals, under any heading (`_outline`).
     """
     return meta.get("private") == "yes" or any(
-        line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines)
+        line.strip() for name, lines, _ in _segments(_split(text)[1]) if str(name).lower() == "private" for line in lines)
+
+
+def _place_private(meta):
+    """The front matter with `private: yes` in its one place: the line after `quotes` (SPEC section 3).
+
+    A fixed place makes a record cut twice the same as one cut once. With no
+    `quotes`, it follows the last of the keys that open the front matter.
+    """
+    rest = [(key, value) for key, value in meta.items() if key != "private"]
+    keys = [key for key, _ in rest]
+    at = keys.index("quotes") + 1 if "quotes" in keys else max([keys.index(k) + 1 for k in HEADER_KEYS if k in keys], default=0)
+    return dict(rest[:at] + [("private", "yes")] + rest[at:])
+
+
+def _mistyped_pin(meta):
+    """The front-matter keys that are `pinned` in other capitals. One pins nothing, though its owner meant it to."""
+    return [key for key in meta if key != "pinned" and key.lower() == "pinned"]
+
+
+def _is_date(text):
+    """True for a day of the calendar written YYYY-MM-DD. `2026-13-45` has the shape and is no day."""
+    text = str(text)
+    try:
+        return bool(re.fullmatch(DATE, text)) and bool(datetime.date(int(text[:4]), int(text[5:7]), int(text[8:])))
+    except ValueError:
+        return False
 
 
 def _private_leak(item):
@@ -515,8 +595,21 @@ def lint(text, file=False):
         if key not in meta or meta[key] == "":
             say("front matter: `%s` is required" % key)
     for key in ("as_of", "since", "fresh_until"):
-        if meta.get(key) and not re.fullmatch(DATE, str(meta[key])):
+        if meta.get(key) and not _is_date(meta[key]):
             say("front matter: `%s` must be a date, YYYY-MM-DD" % key)
+    if _is_date(meta.get("since")) and _is_date(meta.get("as_of")) and str(meta["since"]) > str(meta["as_of"]):
+        say("front matter: `since` is later than `as_of`; the values are known from a date on or before it")
+    for key in _mistyped_pin(meta):
+        say("front matter: `%s` is not `pinned`; the key is written in lower case, and this one pins nothing" % key)
+    written = [key for key, _ in record["front"]]
+    for key in sorted(set(written), key=written.index):
+        if written.count(key) > 1:
+            say("front matter: `%s` is there %d times; a key is written once" % (key, written.count(key)))
+    for key, value in record["front"]:
+        if key in LIST_KEYS and value.startswith("[") and not value.endswith("]"):
+            say("front matter: `%s` opens a list with `[` and does not close it with `]`" % key)
+        elif key in LIST_KEYS and "," in value and value[0] not in "[\"'":
+            say("front matter: `%s` holds a comma and no brackets; a list is written `[a, b]`" % key)
     if meta.get("identity") and meta["identity"] not in IDENTITY:
         say("front matter: `identity` must be one of %s" % ", ".join(sorted(IDENTITY)))
     if meta.get("quotes", "") != "" and meta["quotes"] not in QUOTES:
@@ -528,6 +621,11 @@ def lint(text, file=False):
             say("front matter: `pinned` lists `%s`, which is not a person key (%s)" % (key, ", ".join(PERSON_KEYS)))
     if not record["title"]:
         say("the body must start with a `# ` title")
+    for line in record["headings"]:
+        say("the heading `%s` is not `## ` and a name. What is under it is kept out of every record, as a section "
+            "of the owner's is; write `## Private` for private notes" % " ".join(line.split()))
+    for section, line in record["bullets"]:
+        say("%s: a list item starts with `- `; `%s` starts another way and is not read" % (section, line[:20]))
 
     if meta.get("identity") in KNOWN:
         if not meta.get("name"):
@@ -587,7 +685,7 @@ def lint(text, file=False):
         open_ids.add(entry["id"])
         if len(set(entry["marks"])) > 1:
             say("Open %s: a line is marked `done` or `dropped`, not both" % entry["id"])
-        if entry["due"] and not re.fullmatch(DATE, entry["due"]):
+        if entry["due"] and not _is_date(entry["due"]):
             say("Open %s: `due` must be a date" % entry["id"])
         if entry["unknown"]:
             say("Open %s: did not understand `%s`. The parentheses hold `due DATE`, `from M1`, `done`, `dropped` "
@@ -664,12 +762,14 @@ def to_json(text):
         "quotes": meta.get("quotes"),
         "person": {k: meta[k] for k in PERSON_KEYS if k in meta},
     }
-    # The values without their labels, so a consumer that matches an address still finds it. The labels go apart.
+    # The values without their labels, so a consumer that matches an address still finds it. The labels go apart,
+    # one map for each list: an address may be an email with one label and a handle with another.
     labels = {}
     for key in [k for k in LABELED_KEYS if k in out["person"]]:
         pairs = [split_label(item) for item in out["person"][key]]
         out["person"][key] = [value for value, _ in pairs]
-        labels.update((value, label) for value, label in pairs if label)
+        if any(label for _, label in pairs):
+            labels[key] = {value: label for value, label in pairs if label}
     if labels:
         out["person"]["labels"] = labels
     for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):
@@ -710,11 +810,27 @@ def to_json(text):
 
 # ---------------------------------------------------------------- writing
 
+def _list_item(item):
+    """A list item as it is written (SPEC section 3): between quotation marks when it needs them.
+
+    The mark is `"`, or `'` for an item that holds a `"` and no `'`, so the
+    item reads back whole. One that holds both marks and a comma has no
+    way to be written as one item: WhomError, and not a list that reads back
+    split in two.
+    """
+    if not re.search(r"[,<>\[\]:]|^[+@\"']", item):
+        return item
+    if '"' in item and "'" in item and "," in item:
+        raise WhomError("a list item that holds both quotation marks and a comma cannot be written: %s" % item)
+    mark = "'" if '"' in item and "'" not in item else '"'
+    return mark + item + mark
+
+
 def _meta_line(key, value):
     if isinstance(value, bool):
         value = "true" if value else "false"
     elif isinstance(value, list):
-        value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^[+@\"']", v) else v for v in value) + "]"
+        value = "[" + ", ".join(_list_item(v) for v in value) + "]"
     elif isinstance(value, str) and (_scalar(value) != value or re.search(r"[,:\[\]]", value)):
         # Quoted: a string that would read back as something else (digits, true, a quoted string),
         # and one that holds a comma, a colon or a bracket (SPEC section 3).
@@ -764,9 +880,9 @@ def serve(text):
     record = _without_leaks(parse(text))
     private = _private(text, record["meta"])
     record["meta"] = {k: v for k, v in record["meta"].items() if k in DEFINED_KEYS}
-    record["meta"].pop("private", None)  # written last, and only as `yes`
+    record["meta"].pop("private", None)  # written only as `yes`, and in one place
     if private:
-        record["meta"]["private"] = "yes"
+        record["meta"] = _place_private(record["meta"])
     if "whom" in record["meta"]:
         record["meta"]["whom"] = _record_version(record["meta"]["whom"], record["meta"], private)
     if record["meta"].get("identity") in KNOWN:
@@ -881,11 +997,17 @@ def trim(text, max_chars):
 # ---------------------------------------------------------------- keeping a file
 
 def _segments(body):
-    """Split body lines into [[heading or None, lines], ...], keeping every line."""
-    segments = [[None, []]]
-    for line in body:
-        if line.startswith("## "):
-            segments.append([line[3:].strip(), []])
+    """Split body lines into [[name or None, lines, heading lines], ...], keeping every line.
+
+    The headings are told as `parse` tells them (`_outline`). A heading is one
+    line, or two when it is a line of text and its underline.
+    """
+    segments = [[None, [], []]]
+    for line, mark in zip(body, _outline(body)):
+        if mark and mark[0] in ("section", "owner"):
+            segments.append([mark[1], [], [line]])
+        elif mark and mark[0] == "under":
+            segments[-1][2].append(line)
         else:
             segments[-1][1].append(line)
     return segments
@@ -1031,11 +1153,12 @@ def _refresh_value(key, record, held, offered, evidence, known, seen, today):
     return None, entries
 
 
-def _refresh_list(key, record, held, offered, evidence, known, seen, today):
+def _refresh_list(key, record, held, offered, evidence, known, seen, today, undated=True):
     """One list person key at a refresh (SPEC section 11.3). Returns (the list to write, entries), as `_refresh_value`.
 
     A list only gains items from a fresh record. An item the owner took out comes back only with evidence dated
-    after the `Removed` entry.
+    after the `Removed` entry. `undated` is False for a fresh record that is only probably this person: its
+    undated items are not added.
     """
     log = changes(record, key, today)
     value, entries, last = _items_of(held), [], _last_named(log)
@@ -1065,7 +1188,7 @@ def _refresh_list(key, record, held, offered, evidence, known, seen, today):
         proof = found[name] if found.get(name, {}).get("kind") == "added" and _evidence_for(found[name]) else None
         if proof and (not gone or proof["date"] > gone["date"]):
             entries.insert(0, _logged(proof["date"], key, "added", None, item, proof["sources"] or refresh))
-        elif not proof and not gone:  # undated: it adds, and never adds back
+        elif not proof and not gone and undated:  # undated: it adds, and never adds back
             entries.insert(0, _logged(today, key, "added", None, item, refresh))
         else:
             continue
@@ -1105,7 +1228,8 @@ def merge(file, fresh, last_seen=None):
     - A fresh value with no such entry is undated. It only fills a key that
       has no value, and never one the owner cleared.
     - A fresh record that lacks a key never removes it. A list only gains
-      items.
+      items, and from a record whose identity is `probable` only the items
+      with dated evidence.
     - `whom` is the higher of the two versions, and a file without `since`
       gains it: the file's `as_of` before the refresh.
 
@@ -1114,31 +1238,59 @@ def merge(file, fresh, last_seen=None):
 
     One of the owner's lines is rewritten, and only as its mark asks: an Open
     line marked `done` or `dropped` is filed under History.
+
+    Raises WhomError, and changes nothing, when the fresh record is not for
+    this file: its `owner` is not the file's, or both give a `uid` and the
+    two differ. It does the same when `pinned` lists something that is not a
+    person key, since the owner meant to pin a key and the program cannot
+    tell which. The result has the file's line endings and its byte-order
+    mark.
     """
     new, old = parse(fresh), parse(file)  # parse(file) raises if the file is not a WHOM.md document at all
+    owners = [_same(str(record["meta"].get("owner") or "")) for record in (old, new)]
+    if owners[0] != owners[1]:
+        raise WhomError("the fresh record's `owner` (%s) is not the file's (%s): a file is refreshed with a record "
+                        "made for its owner" % (new["meta"].get("owner") or "none", old["meta"].get("owner") or "none"))
+    uids = [str(record["meta"]["uid"]) for record in (old, new) if not _blank(record["meta"].get("uid"))]
+    if len(uids) == 2 and _same(uids[0]) != _same(uids[1]):
+        raise WhomError("the fresh record's `uid` (%s) is not the file's (%s): the record is about someone else"
+                        % (uids[1], uids[0]))
+    # The file's own bytes around the text: a byte-order mark, blank lines before the front matter, CRLF endings.
+    lead = re.match(r"\ufeff?(?:[ \t]*\r?\n)*", file).group(0)
+    ending = "\r\n" if re.match(r"[^\n]*\r\n", file[len(lead):]) else "\n"
     if new["meta"].get("identity") not in KNOWN:
         return file  # the producer no longer recognizes the person; the owner's file stands
     today, before = str(new["meta"].get("as_of") or ""), str(old["meta"].get("as_of") or "")
     if not re.fullmatch(DATE, today) or (re.fullmatch(DATE, before) and today < before):
         return file  # the fresh record's date is what tells the log from what is scheduled
     front, body = _split(file)
-    fresh_sections = {name: _content(lines) for name, lines in _segments(_split(fresh)[1]) if name in SECTIONS}
+    fresh_sections = {name: _content(lines) for name, lines, _ in _segments(_split(fresh)[1]) if name in SECTIONS}
     segments = _segments(body)
-    by_name = {name: lines for name, lines in segments if name in SECTIONS}
+    by_name = {name: lines for name, lines, _ in segments if name in SECTIONS}
 
     def has_items(name):
         return any(line.startswith("- ") for line in by_name.get(name, []))
 
     # --- The person keys: each follows the newest dated evidence, and every change is logged (SPEC section 11.3).
-    pinned = {str(key).strip() for key in old["meta"].get("pinned") or []}
+    pinned = {str(key).strip().lower() for key in old["meta"].get("pinned") or []}  # `Title` pins title
+    if _mistyped_pin(old["meta"]):
+        raise WhomError("the file writes `pinned` as `%s`, which pins nothing. Nothing is refreshed until the key is "
+                        "written in lower case" % _mistyped_pin(old["meta"])[0])
+    wrong = [str(key) for key in old["meta"].get("pinned") or [] if str(key).strip().lower() not in PERSON_KEYS]
+    if wrong:
+        raise WhomError("the file's `pinned` lists `%s`, which is not a person key (%s). Nothing is refreshed until "
+                        "it names the key the owner meant to pin" % ("`, `".join(wrong), ", ".join(PERSON_KEYS)))
+    sure = new["meta"].get("identity") == "confirmed"  # a record that is only probably this person adds no undated item
     values, changed, change_entries = {}, [], []
     for key in PERSON_KEYS:
         held, offered = old["meta"].get(key), new["meta"].get(key)
         report = key in pinned  # a pinned key never changes: what the program found is reported
         if not report:
             try:
-                value, entries = (_refresh_list if key in LIST_KEYS else _refresh_value)(
-                    key, old, held, offered, changes(new, key), key in (last_seen or {}), (last_seen or {}).get(key), today)
+                given = (key, old, held, offered, changes(new, key), key in (last_seen or {}), (last_seen or {}).get(key), today)
+                value, entries = _refresh_list(*given, undated=sure) if key in LIST_KEYS else _refresh_value(*given)
+                if value is not None:
+                    _meta_line(key, value)  # raises for a list that cannot be written
             except WhomError:
                 report = True  # a change that cannot be logged is not made
             else:
@@ -1225,8 +1377,9 @@ def merge(file, fresh, last_seen=None):
     o_number, found = max(used, default=0), []
     for first, rest in _items(fresh_sections.get("Open", [])):
         entry = _read(first, read_open)
-        if entry is None or entry["confirmed"] or entry["state"] != "open":
-            continue  # a program does not confirm a promise, or settle one, on the owner's behalf
+        if entry is None or entry["state"] != "open":
+            continue  # a program does not settle a promise on the owner's behalf
+        entry["confirmed"] = False  # nor confirm one: a line the fresh record does not mark is written with the mark
         if _same(entry["text"]) in settled:
             continue  # the owner already has this promise: open, kept or dropped
         settled.add(_same(entry["text"]))
@@ -1246,37 +1399,35 @@ def merge(file, fresh, last_seen=None):
         "Mutual": _content(by_name.get("Mutual", [])) + proposals,
     }
 
-    out, placed = [], set()
-    for name, lines in segments:
+    out, placed = [], set()  # (name, lines, heading lines)
+    for name, lines, heading in segments:
         if name is None:
-            out.append((None, lines))
+            out.append((None, lines, []))
         elif name not in SECTIONS:
-            out.append((name, lines))  # private: exactly as written
+            out.append((name, lines, heading))  # private: exactly as written
         elif name == "Who" and has_items("Who"):
-            out.append((name, lines))
+            out.append((name, lines, ["## Who"]))
             placed.add(name)
         elif replacement.get(name):
-            out.append((name, _content(replacement[name]) + [""]))
+            out.append((name, _content(replacement[name]) + [""], ["## %s" % name]))
             placed.add(name)
         # else: a section with nothing in it now is removed
     for name in SECTIONS:
         if name in placed or not replacement.get(name):
             continue
         later = SECTIONS[SECTIONS.index(name) + 1:]
-        position = next((i for i, (n, _) in enumerate(out) if n in later), None)
+        position = next((i for i, (n, _, _) in enumerate(out) if n in later), None)
         if position is None:
-            last = [i for i, (n, _) in enumerate(out) if n in SECTIONS]
+            last = [i for i, (n, _, _) in enumerate(out) if n in SECTIONS]
             # After the last section of the format; with none yet, before the first private section.
-            position = last[-1] + 1 if last else next((i for i, (n, _) in enumerate(out) if n is not None), len(out))
+            position = last[-1] + 1 if last else next((i for i, (n, _, _) in enumerate(out) if n is not None), len(out))
         if position > 0 and out[position - 1][1] and out[position - 1][1][-1].strip():
-            out[position - 1] = (out[position - 1][0], out[position - 1][1] + [""])
-        out.insert(position, (name, _content(replacement[name]) + [""]))
+            out[position - 1] = (out[position - 1][0], out[position - 1][1] + [""], out[position - 1][2])
+        out.insert(position, (name, _content(replacement[name]) + [""], ["## %s" % name]))
 
     body_out = []
-    for name, lines in out:
-        if name is not None:
-            body_out.append("## %s" % name)
-        body_out += lines
+    for name, lines, heading in out:
+        body_out += heading + lines
 
     # --- front matter: the program writes the bookkeeping keys and the person keys that changed above.
     # Every other line is left as typed: `owner`, `pinned`, a person key that did not change, the owner's own keys.
@@ -1302,7 +1453,22 @@ def merge(file, fresh, last_seen=None):
         at = next(i for i, line in enumerate(front_out) if line.startswith("as_of:"))
         front_out.insert(at + 1, _meta_line("since", fresh_meta["since"]))
         seen.add("since")
-    front_out += [_meta_line(k, v) for k, v in fresh_meta.items() if k not in seen]
+    # A key the file lacked goes with its kind, never after the owner's own keys: a person key among the person
+    # keys, in the order the format lists them, and a bookkeeping key after the keys that open the front matter.
+    for key, value in fresh_meta.items():
+        if key in seen:
+            continue
+        keys = [line.split(":", 1)[0].strip() if ":" in line else None for line in front_out]
+        if key in PERSON_KEYS:
+            order = PERSON_KEYS.index(key)
+            before = [i for i, k in enumerate(keys) if k in PERSON_KEYS and PERSON_KEYS.index(k) < order]
+            after = [i for i, k in enumerate(keys) if k in PERSON_KEYS and PERSON_KEYS.index(k) > order]
+            defined = [i for i, k in enumerate(keys) if k in DEFINED_KEYS]
+            at = before[-1] + 1 if before else after[0] if after else defined[-1] + 1 if defined else len(keys)
+        else:
+            opening = [i for i, k in enumerate(keys) if k in HEADER_KEYS or k == "purpose"]
+            at = opening[-1] + 1 if opening else 0
+        front_out.insert(at, _meta_line(key, value))
 
     result = "\n".join(["---"] + front_out + ["---"] + body_out)
     if _quoted(_body(serve(result))):
@@ -1311,13 +1477,15 @@ def merge(file, fresh, last_seen=None):
     meta = _front_matter(front_out)
     if "whom" in meta and _record_version(meta["whom"], meta, _private(result, meta)) != str(meta["whom"]):
         result = re.sub(r"(?m)^whom: .*$", "whom: 0.2", result, count=1)
-    return result if result.endswith("\n") else result + "\n"
+    result = result if result.endswith("\n") else result + "\n"
+    return lead + (result if ending == "\n" else result.replace("\n", ending))
 
 
 # ---------------------------------------------------------------- command line
 
-def _slurp(path):
-    with open(path, encoding="utf-8") as handle:
+def _slurp(path, as_written=False):
+    """The text of a file. `as_written` keeps its line endings, for a file that `merge` writes back."""
+    with open(path, encoding="utf-8", newline="" if as_written else None) as handle:
         return handle.read()
 
 
@@ -1365,7 +1533,12 @@ def main(argv):
         if len(args) != 2:
             print("usage: whom.py merge FILE FRESH [--last-seen PATH]", file=sys.stderr)
             return 2
-        sys.stdout.write(merge(_slurp(args[0]), _slurp(args[1]), last_seen))
+        try:
+            merged = merge(_slurp(args[0], as_written=True), _slurp(args[1]), last_seen)
+        except WhomError as refusal:
+            print("whom.py merge: %s" % refusal, file=sys.stderr)  # nothing is written: the file stands
+            return 1
+        sys.stdout.write(merged)
         return 0
     if command == "trim":
         if len(args) != 3 or args[1] != "--max-chars" or not args[2].isdigit():

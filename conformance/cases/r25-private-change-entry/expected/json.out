@@ -15,6 +15,9 @@
   },
   "since": "2026-11-20",
   "fresh_until": "2026-12-05",
+  "pinned": [
+    "title"
+  ],
   "private": true,
   "who": [
     {
@@ -122,6 +125,25 @@
           "date": "2026-11-28"
         }
       ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-24",
+      "time": null,
+      "text": "Changed title from Partnerships Manager to Head of Partnerships.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "owner",
+          "date": "2026-11-24"
+        }
+      ],
+      "change": {
+        "key": "title",
+        "kind": "changed",
+        "old": "Partnerships Manager",
+        "new": "Head of Partnerships"
+      }
     },
     {
       "label": null,

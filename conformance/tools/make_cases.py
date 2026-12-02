@@ -112,11 +112,13 @@ def build():
          swap(one_sided, "- M1 2026-11-17:", "- M1 proposed 2026-11-17:"))
     assert problems("r05-proposed-with-one-side") == []
     case("r06-r07-refresh-adds-only-what-a-program-may",
-         "merge adds the unconfirmed Open line and the proposed Mutual entry of the fresh record, and neither "
-         "the Open line without the mark nor the agreed entry; the fresh summary line replaces none (the file had no History)",
+         "merge adds the unconfirmed Open line and the proposed Mutual entry of the fresh record; the Open line the record "
+         "does not mark is written with the mark, and the agreed entry is not added; the fresh summary line replaces none "
+         "(the file had no History)",
          BASE, FRESH)
     view = whom.to_json(merged("r06-r07-refresh-adds-only-what-a-program-may"))
-    assert [o["text"] for o in view["open"]] == ["Send the sponsor deck.", "Confirm the headcount."]
+    assert [(o["text"], o["confirmed"]) for o in view["open"]] == [
+        ("Send the sponsor deck.", True), ("Send the revised contract.", False), ("Confirm the headcount.", False)]
     assert [m["status"] for m in view["mutual"]] == ["agreed", "proposed"]
     case("r08-superseded-without-a-successor", "lint reports a superseded Mutual entry with no `superseded by:`",
          swap(FULL, "  - superseded by: M2\n", ""))
@@ -146,7 +148,8 @@ def build():
     settled = swap(BASE, "\n## Open\n", "\n## History\n- They kept: confirm the  headcount. [mail 2026-11-27]\n\n## Open\n")
     case("r17-settled-promise-is-not-found-again", "merge does not add a fresh Open line whose text matches a "
          "`They kept:` line of the owner's, whatever its case and spacing", settled, FRESH)
-    assert [o["text"] for o in whom.to_json(merged("r17-settled-promise-is-not-found-again"))["open"]] == ["Send the sponsor deck."]
+    assert [o["text"] for o in whom.to_json(merged("r17-settled-promise-is-not-found-again"))["open"]] == [
+        "Send the sponsor deck.", "Send the revised contract."]
     done = swap(BASE, "- M1 2026-11-17:", "- M1 done 2026-11-17:") + "  - done: Contract signed and paid. [mail 2026-11-27]\n"
     case("r19-done-with-a-source", "a done Mutual entry with a sourced `done:` line is valid; json gives its text and sources; "
          "trim drops done entries at step 5", done)
@@ -281,13 +284,17 @@ def build():
     parens = swap(parens, 'phones: ["+1 555 0187 (mobile)"]', 'phones: ["+1 555 0187 (iPhone)", "+1 555 0142 (mobile)"]')
     case("focus-parentheses-that-are-not-a-label", "only a trailing ` (word)` in lowercase is a label; "
          "`(at)`, `(west)` and `(iPhone)` are part of the value", parens)
-    assert whom.to_json(parens)["person"]["labels"] == {"maya@home.example": "home", "+1 555 0142": "mobile"}
+    assert whom.to_json(parens)["person"]["labels"] == {"emails": {"maya@home.example": "home"}, "phones": {"+1 555 0142": "mobile"}}
 
     # ------------------------------------------------------------ a refresh, beyond one key
     later = swap(FULL, "as_of: 2026-11-28", "as_of: 2026-12-05")
     case("merge-a-full-fresh-record", "merge of the file example with a fresh record that holds everything: summary lines and "
          "scheduled entries are replaced, log entries the file lacks are added newest first, the 2026-12-03 entry is now in the log, "
-         "Who is the owner's, the program's unconfirmed lines are replaced, proposed entries are added once", FILE, later)
+         "Who is the owner's, the program's unconfirmed lines are replaced, proposed entries are added once; `phones`, which the "
+         "file lacked, is written with the person keys and not after the owner's own keys; the pinned `title` is left alone", FILE, later)
+    front = merged("merge-a-full-fresh-record").split("\n---\n")[0]
+    assert "\nemails: [dana@acme-robotics.example, dana.okafor@mail.example]\nphones: [\"+1 555 0100\"]\norg: " in front, front
+    assert front.endswith("\nrelationship: customer\nmet: 2024-10-12\ntags: [sponsor, summit-2027]"), front
     assert whom.lint(merged("merge-a-full-fresh-record"), file=True) == []
     assert whom.merge(merged("merge-a-full-fresh-record"), later) == merged("merge-a-full-fresh-record")
     edited = swap(maya_file([ceo], title="Chair"), "emails: [maya@fernlight.example]", "emails: [maya@fernlight.example, m@home.example]")
@@ -359,6 +366,105 @@ def build():
          "serve writes LF and no mark", "﻿\n\n" + maya.replace("\n", "\r\n"))
     assert whom.serve(cases["reading-byte-order-mark-and-crlf"][1]["input.whom.md"]) == whom.serve(maya)
     assert BOARD in maya
+
+    # ------------------------------------------------------------ the final review of 0.2
+    note = "- Under pressure to close the seed round. [call 2026-11-20]\n"
+    slips = [" ## Private", "### Private", "# Private", "##Private", "##\tPrivate", "Private\n-------", "Private\n=======",
+             "    ## Private"]
+    hidden = maya_file() + "".join("\n%s\n%s" % (heading, swap(note, "seed round", "seed round, %d" % n))
+                                   for n, heading in enumerate(slips, 1))
+    case("heading-that-is-not-exactly-private", "notes under a heading that is nearly `## Private` (indented, one or three `#`, "
+         "no space, a tab, underlined) are in no record: each such heading starts a section of the owner's. The record says "
+         "`private: yes`, lint --file reports each heading, and a refresh leaves every one of them as written", hidden, maya_fresh())
+    for made in (whom.serve(hidden), json.dumps(whom.to_json(hidden)), whom.trim(hidden, 400)):
+        assert "Under pressure" not in made
+    assert "\nprivate: yes\n" in whom.serve(hidden) and len(problems("heading-that-is-not-exactly-private", file=True)) == len(slips)
+    assert merged("heading-that-is-not-exactly-private").endswith(hidden[len(maya_file()):])
+    for name, heading in (("lower-case", "## private"), ("capitals", "## PRIVATE"), ("closed-with-hashes", "## Private ##")):
+        case("heading-private-in-" + name if name != "closed-with-hashes" else "heading-private-" + name,
+             "`%s` is the Private section: its notes are withheld and the record says `private: yes`" % heading,
+             maya_file() + "\n" + heading + "\n" + note)
+        assert "\nprivate: yes\n" in whom.serve(cases[list(cases)[-1]][1]["input.whom.md"])
+        assert whom.lint(cases[list(cases)[-1]][1]["input.whom.md"], file=True) == []
+    case("heading-second-title-line", "a `# ` line after the title is not a second title: it starts a section of the owner's, "
+         "and since its name is not Private the record does not say `private: yes`", maya_file() + "\n# Notes to self\n" + note)
+    served = whom.serve(cases["heading-second-title-line"][1]["input.whom.md"])
+    assert "Under pressure" not in served and "private:" not in served and "# Maya Torres\n" in served
+    spaced = "- 2026-11-27:  Changed private notes: under pressure to show results. [owner 2026-11-27]\n"
+    case("r25-private-change-entry-after-two-spaces", "white space before the words does not hide a private change entry that "
+         "holds more than the sentence: lint reports it and no record holds it", swap(FILE, "## History\n", "## History\n" + spaced))
+    assert problems("r25-private-change-entry-after-two-spaces", file=True) != []
+    assert "under pressure" not in whom.serve(cases["r25-private-change-entry-after-two-spaces"][1]["input.whom.md"])
+    collide = maya_file(emails="[maya@fernlight.example (work), maya@home.example]", handles="[maya@fernlight.example (signal)]")
+    case("json-labels-for-each-list", "`person.labels` holds one map for each list that has a label, so one address may be an "
+         "email with one label and a handle with another", collide)
+    assert whom.to_json(collide)["person"]["labels"] == {"emails": {"maya@fernlight.example": "work"},
+                                                         "phones": {"+1 555 0187": "mobile"},
+                                                         "handles": {"maya@fernlight.example": "signal"}}
+    case("merge-values-compare-by-case-and-white-space", "two values are the same when they differ only in letter case, in runs of "
+         "white space or in a label: `MAYA@Fernlight.example` and `+1  555 0187 (work)` add nothing. Nothing else is normalized: "
+         "`+15550187` and `+1 (555) 0187` are other numbers and are added", maya_file(),
+         maya_fresh(emails="[MAYA@Fernlight.example]", phones='["+1  555 0187 (work)", "+15550187", "+1 (555) 0187"]'))
+    assert '\nphones: ["+1 555 0187 (mobile)", "+15550187", "+1 (555) 0187"]\n' in merged("merge-values-compare-by-case-and-white-space")
+    assert "\nemails: [maya@fernlight.example]\n" in merged("merge-values-compare-by-case-and-white-space")
+
+    def refused(name):
+        try:
+            merged(name)
+        except whom.WhomError:
+            return True
+        return False
+    case("merge-refuses-another-owner", "merge prints nothing and exits 1 when the fresh record's `owner` is not the file's",
+         maya_file(), maya_fresh(owner="Someone Else"))
+    case("merge-refuses-another-uid", "merge prints nothing and exits 1 when the file and the fresh record both give a `uid` "
+         "and the two differ", maya_file(uid="maya-01"), maya_fresh(uid="maya-02"))
+    case("merge-refuses-a-pin-that-is-not-a-person-key", "`pinned: title, org` without brackets is one item and names no person key: "
+         "lint reports it, and merge prints nothing and exits 1 so that the key the owner meant to pin is not changed",
+         swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: title, org\n"), evidence("2026-12-01", "Founder", "CEO"))
+    case("merge-refuses-pinned-in-capitals", "the key written `Pinned:` pins nothing: lint reports it, and merge prints nothing "
+         "and exits 1", swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\nPinned: [title]\n"),
+         evidence("2026-12-01", "Founder", "CEO"))
+    assert refused("merge-refuses-pinned-in-capitals") and len(problems("merge-refuses-pinned-in-capitals", file=True)) == 1
+    assert refused("merge-refuses-another-owner") and refused("merge-refuses-another-uid")
+    assert refused("merge-refuses-a-pin-that-is-not-a-person-key")
+    case("merge-pin-in-capitals", "`pinned: [Title]` pins `title` at a refresh, whatever its capitals; lint still reports the spelling",
+         swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: [Title]\n"), evidence("2026-12-01", "Founder", "CEO"))
+    assert "- Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]" in merged("merge-pin-in-capitals")
+    assert len(problems("merge-pin-in-capitals", file=True)) == 1
+    case("merge-probable-record-adds-no-undated-item", "a fresh record whose identity is `probable` adds no list item without "
+         "dated evidence: the phone with an `Added` entry is added, the email without one is not",
+         maya_file(), maya_fresh("- 2026-11-30: Added +1 555 0142 (work) to phones. [contacts 2026-11-30]", identity="probable",
+                                 emails="[maya@fernlight.example, other.maya@elsewhere.example]",
+                                 phones='["+1 555 0187 (mobile)", "+1 555 0142 (work)"]'))
+    assert log(merged("merge-probable-record-adds-no-undated-item")) == [
+        "- 2026-11-30: Added +1 555 0142 (work) to phones. [contacts 2026-11-30]"]
+    cut_once = whom.trim(FILE, 900)
+    case("trim-a-cut-record-again", "a record already cut to 900 characters, cut to 900 again, is the same bytes: `private` has one "
+         "place in the front matter, the line after `quotes`", cut_once)
+    assert whom.trim(cut_once, 900) == cut_once and "\nquotes: no\nprivate: yes\n" in cut_once
+    windows = "\ufeff" + maya_file().replace("\n", "\r\n")
+    case("merge-keeps-crlf-and-the-byte-order-mark", "a refresh writes the file back with the line endings and the byte-order mark "
+         "it had: here CRLF and a mark, though the fresh record has LF", windows, evidence("2026-12-01", "Founder", "CEO"))
+    assert merged("merge-keeps-crlf-and-the-byte-order-mark") == "\ufeff" + whom.merge(
+        maya_file(), evidence("2026-12-01", "Founder", "CEO")).replace("\n", "\r\n")
+    for name, why, text in (
+            ("star-bullet", "a list item under a section that starts with `*`", swap(maya_file(), "\n## Who\n- ", "\n## Who\n* ")),
+            ("numbered-item", "a list item under a section that starts with `1.`", swap(maya_file(), "\n## Who\n- ", "\n## Who\n1. ")),
+            ("key-written-twice", "a front-matter key written twice", swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\ntitle: CEO\n")),
+            ("date-that-is-no-day", "`fresh_until: 2026-13-45`, which has the shape of a date and is no day",
+             re.sub(r"(?m)^fresh_until: .*$", "fresh_until: 2026-13-45", maya_file(fresh_until="2026-12-05"), count=1)),
+            ("since-after-as-of", "`since` later than `as_of`", swap(maya_file(), "\nidentity: ", "\nsince: 2026-11-29\nidentity: ")),
+            ("list-without-brackets", "a list key that holds a comma and no brackets",
+             swap(maya_file(), "emails: [maya@fernlight.example]", "emails: maya@fernlight.example, maya@home.example")),
+            ("bracket-not-closed", "a list that opens with `[` and is not closed",
+             swap(maya_file(), "emails: [maya@fernlight.example]", "emails: [maya@fernlight.example, maya@home.example"))):
+        case("lint-" + name, "lint --file reports %s" % why, text)
+        assert len(problems("lint-" + name, file=True)) == 1, (name, problems("lint-" + name, file=True))
+    marked = maya_file(handles="['maya \"the fern\", clinic forum', \"it's maya, clinic forum\"]")
+    case("quoting-the-mark-an-item-does-not-hold", "a list item that holds a double quotation mark is written between single ones, "
+         "so the comma inside it does not split it; one that holds an apostrophe is written between double ones", marked)
+    assert "\nhandles: ['maya \"the fern\", clinic forum', \"it's maya, clinic forum\"]\n" in whom.serve(marked)
+    assert whom.to_json(whom.serve(marked))["person"]["handles"] == ['maya "the fern", clinic forum', "it's maya, clinic forum"]
     return cases
 
 

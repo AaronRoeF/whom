@@ -6,11 +6,12 @@ since: 2026-11-20
 fresh_until: 2026-12-05
 identity: confirmed
 quotes: no
+private: yes
 name: Dana Okafor
 emails: [dana@acme-robotics.example, dana.okafor@mail.example]
 org: Acme Robotics
 title: Head of Partnerships
-private: yes
+pinned: [title]
 max_chars: 400
 omitted: [who, history, mutual, open]
 ---

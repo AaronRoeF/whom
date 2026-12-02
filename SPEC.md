@@ -72,9 +72,22 @@ front matter
   or `Ambiguous` (section 8).
 - The four sections are optional. Those present MUST appear at most once
   each and in the order above.
-- A section holds list items (`- `).
+- A section holds list items (`- `). An item under a section that starts
+  with `*`, `+` or a number is not read, and `whom.py lint` reports it.
 - A record MUST NOT contain any other `## ` section. A file MAY
   (section 11). A consumer MUST ignore one it meets.
+- A section heading is exactly `## ` and one of the four names, at the
+  start of a line. The title is the first `# ` line, before any section.
+  Any other heading starts a section of the owner's (section 11.1), and a
+  program MUST NOT put what is under it in a record. A heading here is any
+  line Markdown shows as one, and one written by a slip of the hand: a line
+  that begins, after any white space, with one to six `#` and then a
+  space, a tab or the end of the line; a line that begins `##` with no
+  space after it; and a line of text, not a list item, with a line under
+  it that holds only `=` or only `-`. So a heading that is nearly right,
+  such as `### Private`, ` ## Private`, `##Private` or `# Private`, hides
+  what is under it. It never lets it through. `whom.py lint` reports a
+  heading that is not `## ` and a name.
 - In a record for a known person, nothing but list items follows the title.
   A record for an unknown or ambiguous person MAY say so in a line of plain
   text after the title (section 8).
@@ -98,11 +111,16 @@ the other mark. There is no way to write the mark an item is quoted with
 inside that item.
 
 A program that writes a document MUST quote exactly as follows, so that two
-programs write the same value as the same bytes. It writes `"`, never `'`.
+programs write the same value as the same bytes. It writes `"`. The one
+exception is a list item that holds a `"` and no `'`: that item is written
+between `'`, so that it reads back whole.
 
 - A list item is quoted when it contains a comma, a colon, `[`, `]`, `<`
   or `>`, or when it begins with `+`, `@`, `"` or `'`. No other item is
   quoted. An item with an apostrophe inside it is written as it is.
+- A list item that holds both marks and a comma cannot be written as one
+  item. A program MUST NOT write it: `whom.py` stops with an error, and
+  does not write a list that reads back as other items.
 - A string that is not in a list is quoted when it contains a comma, a
   colon, `[` or `]`, when it is made of digits only, when it is `true` or
   `false`, or when it begins and ends with the same quotation mark. No
@@ -134,11 +152,21 @@ list. A consumer MUST NOT read one as a number or as `true`/`false`:
 | `max_chars` | no | The size limit this record was cut to, in characters (section 10). |
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
-| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. Each item MUST be a person key, spelled as below; `whom.py lint` reports any other. |
+| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. Each item MUST be a person key, spelled as below; `whom.py lint` reports any other. A refresh reads a pin in any capitals, and stops when an item names no person key (section 11.3). |
 | `private` | no | `yes` when the record is partial: the file it was made from has a Private section with content (section 11.1). |
 
 A record MUST NOT contain other keys. A file MAY. They are the owner's
 (section 11).
+
+A key MUST be written once. A date MUST be a day of the calendar:
+`2026-13-45` has the shape of a date and is not one. `since` MUST NOT be
+later than `as_of`. The value of a list key (`emails`, `phones`,
+`handles`, `candidates`, `omitted`, `pinned`) is written between `[` and
+`]`. A consumer reads one written without brackets as a single item, so
+`pinned: title, org` is one item and pins nothing. `whom.py lint` reports
+each of these: a key written twice, a date that is no day, `since` after
+`as_of`, a list key that holds a comma and no brackets, and a list that
+opens with `[` and is not closed.
 
 An item in `emails`, `phones` or `handles` MAY end with a label, as a
 contact card has one: a space, then the label in parentheses.
@@ -180,7 +208,11 @@ it when the document's Private section holds at least one line that is not
 blank, or when the document already says `private: yes`. A record keeps it
 when it is served again or cut to a size limit (section 10). The mark is
 never taken away: a wrong one costs little, and a lost one hides that the
-record is partial.
+record is partial. The name of the Private section is read in any
+capitals, under any heading section 2 describes: `## private` and
+`### Private` both count. A program that makes a record MUST write the key
+on the line after `quotes`. With one fixed place, a record cut to a size
+limit and cut again is the same bytes.
 
 `fresh_until` is written by the program that refreshes the file. The owner
 decides how often a tool refreshes the file, and the tool writes the date
@@ -764,6 +796,10 @@ and pay, job moves that are not public, what was told in confidence, what
 other people said about the person, legal matters, credentials, and deal
 terms that are not public.
 
+The heading is written exactly `## Private`. A program still withholds the
+notes when it is not: under any other heading they are a section of the
+owner's (section 2), and the name is read in any capitals (section 3).
+
 An owner SHOULD keep it light. A file of sensitive facts about people is a
 liability if it leaks. What is truly private is better kept elsewhere, or
 not written down.
@@ -820,14 +856,18 @@ notes changed and when, and nothing of what they say.
 - 2026-12-01: Changed private notes. [owner 2026-12-01]
 ```
 
-Each source label on the entry MUST be one word, such as `owner`, so that
-no text rides in a source tag.
+Each source label on the entry MUST be one word, such as `owner`. A
+producer MUST NOT put text from the private notes in a source label: a
+label is one word, and one word can still say too much.
 
 `whom.py lint` reports a dated entry that begins with the words `changed
-private notes`, in any capitals and with any white space between them, and
-is not exactly that entry: it holds anything besides the sentence and its
-source tags, has a line under it, or has a source label of more than one
-word.
+private notes`, in any capitals, with any white space before and between
+them, and is not exactly that entry: it holds anything besides the
+sentence and its source tags, has a line under it, or has a source label
+of more than one word. The check catches extra text and a label of several
+words. It cannot tell what a one-word label says, and it does not see an
+entry with no date or in other words, so the rule above binds the
+producer whatever lint reports.
 
 A program that makes a record from a file MUST leave every such entry out
 of the record, with any line under it, whether or not the file was checked
@@ -894,7 +934,9 @@ A program that refreshes a file:
 - MUST NOT change the `# ` heading, even when `name` changes. The heading
   is the owner's line.
 - MUST NOT add an Open line or a labeled History line without
-  `unconfirmed`. A line without the mark is the owner's.
+  `unconfirmed`. A line without the mark is the owner's. An Open line the
+  fresh record lists without the mark is added with the mark, and is not
+  dropped: a program does not confirm a promise, and does not lose one.
 - MUST NOT add an Open line marked `done` or `dropped`.
 - MUST NOT add an Open line whose text matches an Open line the owner has,
   or the text of a `Kept:`, `They kept:`, `Dropped:` or `They dropped:`
@@ -912,6 +954,25 @@ A program that refreshes a file:
   NOT change `since` after.
 - MUST leave the file unchanged if it no longer recognizes the person, or
   if the fresh record has no `as_of` date or one earlier than the file's.
+- MUST refuse, and change nothing, when the fresh record is not for this
+  file: its `owner` is not the file's, or both give a `uid` and the two
+  differ. The two are compared as values are (below). A program that
+  refreshed anyway would write one person's addresses into another
+  person's file.
+- MUST refuse, and change nothing, when an item of the file's `pinned` is
+  not a person key in any capitals, or when the file writes the key
+  `pinned` itself in other capitals (`Pinned:`), which pins nothing. The
+  owner meant to pin a key, and the program cannot tell which.
+  `whom.py lint` reports both.
+- MUST write the file back with the line endings it had, CRLF or LF as its
+  first line ends, and with its byte-order mark if it had one.
+- MUST write a key the file lacked with the keys of its kind, and never
+  after the owner's own keys: a person key among the person keys, in the
+  order section 3 lists them, and a bookkeeping key after the keys that
+  open the front matter (`whom` to `quotes`).
+
+`whom.py merge` refuses by printing the reason on standard error and
+nothing on standard output, with exit status 1.
 
 #### Private notes in the summary and in Open
 
@@ -940,7 +1001,13 @@ current. A program that reads an out-of-date source must not undo good
 data, so a person key moves only with the newest dated evidence, and the
 value it had stays in the log.
 
-Two values are the same when they match apart from case and white space.
+Two values are the same when they match apart from case and white space,
+and that is the whole of the comparison: letter case is ignored, each run
+of white space counts as one space, and white space at either end does not
+count. Nothing else is normalized. `+1 555 0100` and `+15550100` are two
+values, and so are `dana@acme-robotics.example` and
+`Dana <dana@acme-robotics.example>`. Writing a number or an address the
+same way each time is the producer's job.
 Items of a list are compared by value: a label (section 3) does not count.
 A key has no value when it is absent or its value is empty.
 
@@ -952,7 +1019,8 @@ dates its key.
 The program applies these rules to each person key, in this order.
 
 **1. A pinned key never changes.** A key listed in the file's `pinned` is
-not changed, filled or added to, and no change entry is written for it.
+not changed, filled or added to, and no change entry is written for it. A
+pin is read in any capitals: `pinned: [Title]` pins `title`.
 When the fresh record has a value that differs, the program writes one
 `Changed:` line for the key in History:
 
@@ -1073,6 +1141,9 @@ gains items:
   after that entry does.
 - A source never removes an item, and the program MUST NOT reorder the
   items the file lists.
+- A fresh record whose `identity` is `probable` is only probably about
+  this person. The program MUST NOT add an undated item from it. An item
+  with dated evidence is added as above.
 
 **6. A change that cannot be logged is not made.** A value that cannot be
 written in a change entry that reads back (section 5.2) MUST NOT be
@@ -1086,7 +1157,8 @@ as refreshing it once.
 names a JSON object that maps a person key to its last-seen value: text,
 or a list of text for `emails`, `phones` and `handles`. A key the object
 lacks has no last-seen value. The command exits with status 2 when PATH
-cannot be read or does not hold a JSON object.
+cannot be read or does not hold a JSON object, and with status 1 when it
+refuses (above).
 
 ## 12. JSON view
 
@@ -1116,9 +1188,14 @@ It contains nothing that is not in the record.
 - `label` is null unless the line begins with a label.
 - In `person`, `emails`, `phones` and `handles` hold the values without
   their labels (section 3), so a consumer that matches an address finds it
-  whether or not it has a label. `labels` maps each value that has a label
-  to that label, as in `{"dana@acme-robotics.example": "work"}`. It is
-  present only when some value has a label.
+  whether or not it has a label. `labels` holds one object for each of
+  the three lists that has a labeled value, and that object maps each such
+  value to its label, as in
+  `{"emails": {"dana@acme-robotics.example": "work"}, "phones": {"+1 555 0100": "mobile"}}`.
+  The lists are kept apart because one address can be an email with one
+  label and a handle with another. A list with no label is left out, and
+  `labels` is present only when some value has a label. When a list gives
+  one value twice, the label is that of the later item.
 - In `history`, `date` and `time` are null unless the item is a dated
   entry. A summary line has a null `label` and a null `date`.
 - In `history`, `change` is present only when the item is a change entry
@@ -1209,7 +1286,8 @@ Also new in 0.2:
   record that holds one of them, or a labeled list item, says `0.2`.
 - Labels on the items of `emails`, `phones` and `handles`, as a contact
   card has them: `dana@acme-robotics.example (work)`. The JSON view keeps
-  the plain values and adds `person.labels` (sections 3 and 12).
+  the plain values and adds `person.labels`, one map for each list
+  (sections 3 and 12).
 - In the JSON view (section 12): `since` and `pinned`, `private: true`
   when the record says `private: yes`, and `change` on each History item
   that is a change entry.

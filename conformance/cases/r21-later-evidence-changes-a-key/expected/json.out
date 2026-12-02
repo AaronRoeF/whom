@@ -15,7 +15,9 @@
     "org": "Fernlight",
     "title": "CEO",
     "labels": {
-      "+1 555 0187": "mobile"
+      "phones": {
+        "+1 555 0187": "mobile"
+      }
     }
   },
   "fresh_until": "2026-12-05",

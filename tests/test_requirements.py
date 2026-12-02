@@ -146,7 +146,9 @@ class Requirements(unittest.TestCase):
         offered = {o["text"]: o["confirmed"] for o in whom.to_json(FRESH)["open"]}
         self.assertEqual(offered, {"Send the revised contract.": True, "Confirm the headcount.": False})
         lines = {o["text"]: o["confirmed"] for o in whom.to_json(whom.merge(BASE, FRESH))["open"]}
-        self.assertEqual(lines, {"Send the sponsor deck.": True, "Confirm the headcount.": False})
+        # The line the fresh record does not mark is added with the mark: a program does not confirm a promise.
+        self.assertEqual(lines, {"Send the sponsor deck.": True, "Send the revised contract.": False,
+                                 "Confirm the headcount.": False})
 
     def test_r07_a_refresh_adds_only_proposed_mutual_entries(self):
         offered = {m["statement"]: m["status"] for m in whom.to_json(FRESH)["mutual"]}
@@ -261,7 +263,7 @@ class Requirements(unittest.TestCase):
                           "- Dropped: Share the full attendee list. [notes 2026-11-02]",
                           "- They dropped: Send a draft press release. [mail 2026-10-30]"])
         self.assertEqual([o["text"] for o in whom.to_json(merged)["open"]],
-                         ["Book the venue walkthrough.", "Confirm the headcount."])
+                         ["Book the venue walkthrough.", "Send the revised contract.", "Confirm the headcount."])
 
     def test_r17_a_promise_filed_as_kept_or_dropped_is_not_found_again(self):
         self.assertIn("Confirm the headcount.", [o["text"] for o in whom.to_json(whom.merge(BASE, FRESH))["open"]],
@@ -271,11 +273,12 @@ class Requirements(unittest.TestCase):
             self.assertEqual(whom.lint(settled), [])
             merged = whom.merge(settled, FRESH)
             self.assertIn("- %s: confirm the  headcount. [mail 2026-11-27]" % label, merged.splitlines())
-            self.assertEqual([o["text"] for o in whom.to_json(merged)["open"]], ["Send the sponsor deck."], label)
+            self.assertEqual([o["text"] for o in whom.to_json(merged)["open"]],
+                             ["Send the sponsor deck.", "Send the revised contract."], label)
 
     def test_r18_a_refresh_keeps_every_log_entry_the_file_has(self):
         log = [line for line in FILE.splitlines() if re.match(r"- \d{4}-\d{2}-\d{2}( \d\d:\d\d)?: ", line)]
-        self.assertEqual(len(log), 3)
+        self.assertEqual(len(log), 4)  # three entries about what happened, and one change entry
         for line in log:
             self.assertNotIn(line, FRESH)
             self.assertLessEqual(line[2:12], whom.to_json(FRESH)["as_of"], "dated on or before the refresh")
@@ -347,8 +350,8 @@ class Requirements(unittest.TestCase):
         self.assertEqual(whom.lint(text), [])  # precondition: the labeled form is valid
         person = whom.to_json(text)["person"]
         self.assertEqual(person["emails"], ["maya@fernlight.example", "maya@home.example"])
-        self.assertEqual(person["labels"], {"maya@fernlight.example": "work", "maya@home.example": "home",
-                                            "+1 555 0187": "mobile"})
+        self.assertEqual(person["labels"], {"emails": {"maya@fernlight.example": "work", "maya@home.example": "home"},
+                                            "phones": {"+1 555 0187": "mobile"}})
 
     def test_r25_a_private_change_entry_holds_no_private_text(self):
         self.assertEqual(whom.private_change_line("2026-12-01", "owner"),

@@ -16,8 +16,12 @@
     "org": "Fernlight",
     "title": "Founder",
     "labels": {
-      "maya@home.example": "home",
-      "+1 555 0187": "mobile"
+      "emails": {
+        "maya@home.example": "home"
+      },
+      "phones": {
+        "+1 555 0187": "mobile"
+      }
     }
   },
   "fresh_until": "2026-12-05",

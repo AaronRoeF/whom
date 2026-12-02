@@ -5,12 +5,12 @@ as_of: 2026-11-28
 fresh_until: 2026-12-05
 identity: confirmed
 quotes: no
+private: yes
 name: Maya Torres
 emails: [maya@fernlight.example]
 phones: ["+1 555 0187 (mobile)"]
 org: Fernlight
 title: Founder
-private: yes
 ---
 
 # Maya Torres
