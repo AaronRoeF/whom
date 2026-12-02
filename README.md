@@ -20,7 +20,8 @@ to an angel investor, a VC, a potential partner or a customer. Then the
 details of each company blur together and the intro slips. WHOM.md is how I
 keep track. One file per person: who they are to me, what's happened between
 us, what's open, and what we've agreed. The idea came from FOAF, the Friend
-of a Friend format from the early 2000s. Think of it as something like FOAF, but with more info and AI native.
+of a Friend format from the early 2000s. Think of it as something like FOAF,
+but with more info and AI native.
 
 The same file is what an agentic tool needs before it acts for me toward
 that person. Today each agent rebuilds that context from raw messages on
@@ -91,9 +92,9 @@ person. Any program can write or read the format.
   line you marked `done` or `dropped`, which it files in History for you.
 - **Private stays private.** Notes you wouldn't want to share go under
   `## Private`, which is never part of a record. You decide which of your
-  own tools may read it. Keep it light: a file
-  full of sensitive facts about people is a liability, and what's truly
-  private is better kept somewhere else or not written down.
+  own tools may read it. Keep it light: a file full of sensitive facts
+  about people is a liability, and what's truly private is better kept
+  somewhere else or not written down.
 - **Small.** A record is what a program is handed. It's cut to a size the
   caller sets, so it fits in any prompt and leaves room for the task. The
   example below is about 1,400 characters.

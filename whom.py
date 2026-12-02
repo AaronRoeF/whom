@@ -259,7 +259,7 @@ def read_who(item):
 def read_entry(item):
     """A History line. One of three kinds, told apart by how the line begins:
 
-    a dated entry (`2026-12-03 10:00: Contract review call.`), a labelled line
+    a dated entry (`2026-12-03 10:00: Contract review call.`), a labeled line
     (`Next: Send the deck.`), or a summary line (anything else).
     """
     text, confirmed, sources = _claim(item["line"])
@@ -1183,7 +1183,7 @@ def merge(file, fresh, last_seen=None):
             settled.add(_same(entry["text"]))
             used.append(int(entry["id"][1:]))
 
-    # --- History, the file's lines: the log and the owner's labelled lines stay.
+    # --- History, the file's lines: the log and the owner's labeled lines stay.
     loose, labelled, dated, logged = [], [], [], set()
     for first, rest in _items(by_name.get("History", [])):
         entry = _read(first, read_entry)
@@ -1214,7 +1214,7 @@ def merge(file, fresh, last_seen=None):
         elif not entry["label"]:
             summary += [first] + rest
         elif not entry["confirmed"]:
-            suggested += [first] + rest  # a labelled line without the mark would pass for the owner's
+            suggested += [first] + rest  # a labeled line without the mark would pass for the owner's
     # The one order of the log: by date, then by place, the higher line being the newer. A clock time never
     # orders entries. What is new goes above what the file has for its date, the change entries written now first.
     dated = [(_read(line, read_entry), [line]) for line in change_entries] + added + dated

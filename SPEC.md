@@ -193,7 +193,7 @@ stale when the consumer's date today, in its own time zone, is later than
 A record made by serving a file or cutting a record to a size limit keeps
 the version of the document it was made from, unless it holds something
 version 0.1 does not allow in a record: `since`, `pinned`, `private`, or a
-list item with a label (below). Then the program MUST write `0.2`. A record
+list item with a label (above). Then the program MUST write `0.2`. A record
 that says `0.1` MUST NOT hold any of them. A file that says `0.1` MAY,
 since the record made from it says `0.2`. So a 0.1 file with a Private
 section that holds content gives a record that says `0.2`, and a 0.1 record
@@ -321,8 +321,8 @@ its start.
   every change is: a value the file started with has no entry, an edit of
   the owner's is logged only when the program knows the value it last
   wrote (section 11.3), and an entry for the Private section is optional
-  (section 11.1). The log is optional. It SHOULD be newest first. A refresh adds to the log and never
-  removes from it (section 11.3).
+  (section 11.1). The log is optional. It SHOULD be newest first. A
+  refresh adds to the log and never removes from it (section 11.3).
 
 A **change entry** is a dated entry that records a change to a person key
 or to the Private section. It is part of the log, so it is never removed,
@@ -360,9 +360,10 @@ five sentences:
   other wording is not a change entry.
 - A value is written exactly as the front matter holds it, with its label
   if it has one (section 3). It is text: a `uid` of `12345` is written and
-  read back as those five characters. A value MAY contain spaces and periods. The
-  period that ends the sentence is not part of the value, so a value that
-  ends in a period is followed by a second one: `Set org to Acme Inc..`
+  read back as those five characters. A value MAY contain spaces and
+  periods. The period that ends the sentence is not part of the value, so
+  a value that ends in a period is followed by a second one:
+  `Set org to Acme Inc..`
 - The key has no space in it, so `Set`, `Added` and `Removed` read one way
   only: in `Set` the value is everything after the first ` to `, in
   `Added` everything before the last ` to `, and in `Removed` everything
