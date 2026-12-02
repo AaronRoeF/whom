@@ -352,6 +352,10 @@ requirement to prove each test can fail. The full format is in
 - **R21.** WHEN a program refreshes a file, the program SHALL leave unchanged every person key the file already holds.
 - **R22.** IF the fresh value of a person key differs from the file's, THEN the program SHALL report the difference in a History line marked `unconfirmed`.
 
+**Private notes**
+
+- **R23.** WHERE a file has a Private section with content, the record made from it SHALL say so in its front matter.
+
 ## What a file should hold
 
 A WHOM.md file is your private notes about another person. They didn't write

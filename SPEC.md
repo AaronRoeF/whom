@@ -26,6 +26,8 @@ Most programs only read records. The rules a reader needs, gathered here:
 - A record is stale when the consumer's date today, in its own time zone,
   is later than `fresh_until` (section 3).
 - A record never holds the owner's private notes (section 11.1).
+- A record with `private: yes` is partial: the file it was made from holds
+  private notes that the record leaves out (section 3).
 
 Why the format exists, with an example, is in [README.md](README.md).
 
@@ -85,9 +87,10 @@ comma, a colon, or a bracket. Nested structures are not used.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `whom` | yes | Format version. `0.1`. |
+| `whom` | yes | Format version, `0.2`. A document written to version 0.1 says `0.1`. A consumer accepts both. |
 | `owner` | yes | Whose file this is. |
 | `as_of` | yes | Date the document was produced, `YYYY-MM-DD`. |
+| `since` | no | Date from which the file's values are known, `YYYY-MM-DD`. |
 | `fresh_until` | no | Date after which the file should be refreshed before anyone relies on it, `YYYY-MM-DD`. |
 | `identity` | yes | `confirmed`, `probable`, `ambiguous` or `unknown` (section 8). |
 | `quotes` | yes | `no` or `yes` (section 9). |
@@ -99,6 +102,8 @@ comma, a colon, or a bracket. Nested structures are not used.
 | `max_chars` | no | The size limit this record was cut to, in characters (section 10). |
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
+| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. |
+| `private` | no | `yes` in a record made from a file whose Private section holds at least one line that is not blank (section 11.1). The program that makes the record writes it. A `private` key in the file is ignored. |
 
 A record MUST NOT contain other keys. A file MAY. They are the owner's
 (section 11).
@@ -114,7 +119,9 @@ The defined keys are of two kinds:
   `fresh_until`, `identity`, `quotes`, `query`, `candidates`, `max_chars`,
   `omitted` and `purpose`. They are the program's. A refresh writes them.
 
-`owner` is neither kind. A refresh never changes it.
+`owner`, `since` and `pinned` are neither kind. A refresh never changes them.
+`private` is neither kind either: it is written only when a record is made
+from a file.
 
 `fresh_until` is written by the program that refreshes the file. The owner
 decides how often a tool refreshes the file, and the tool writes the date

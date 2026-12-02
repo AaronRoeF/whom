@@ -63,6 +63,8 @@ MUTANTS = {
          '(k in PERSON_KEYS and v not in ("", []))'),
     22: ('history = loose + summary + suggested + changed + ',
          'history = loose + summary + suggested + '),
+    23: ('        record["meta"]["private"] = "yes"',
+         '        pass'),
 }
 
 

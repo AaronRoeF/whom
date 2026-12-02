@@ -361,6 +361,13 @@ class Requirements(unittest.TestCase):
         self.assertEqual([line for line in reported if line["confirmed"]], [])
         self.assertEqual([line["sources"] for line in reported], [[{"label": "refresh", "date": "2026-12-05"}]] * 7)
 
+    def test_r23_a_record_made_from_a_file_with_private_notes_says_so(self):
+        self.assertIn("\n## Private\n", FILE)  # precondition
+        record = whom.serve(FILE)
+        self.assertIn("\nprivate: yes\n", record)
+        self.assertEqual(whom.lint(record), [])
+        self.assertNotIn("private:", whom.serve(slurp("examples", "maya-torres.whom.md")))
+
 
 # ---------------------------------------------------------------- README and tests stay in step
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference reader for WHOM.md, version 0.1. Standard library only.
+"""Reference reader for WHOM.md, version 0.2; it also reads 0.1. Standard library only.
 
     python3 whom.py lint [--file] FILE...     check records against the spec; with --file, check whole files
     python3 whom.py json FILE                 print the JSON view of a record
@@ -19,7 +19,8 @@ import json
 import re
 import sys
 
-VERSION = "0.1"
+VERSIONS = ("0.1", "0.2")  # the versions a reader accepts, compared as text: 0.1 and 0.10 differ
+VERSION = "0.2"  # what a new document says
 SECTIONS = ["Who", "History", "Open", "Mutual"]
 IDENTITY = {"confirmed", "probable", "ambiguous", "unknown"}
 KNOWN = {"confirmed", "probable"}  # the identities that mean a known person
@@ -30,10 +31,11 @@ MUTUAL_KEYS = {"why", "instead of", "mine", "theirs", "done", "supersedes", "sup
 # Where a marked Open line is filed in History, by who said it and how it was marked.
 FILED = {("me", "done"): "Kept", ("them", "done"): "They kept",
          ("me", "dropped"): "Dropped", ("them", "dropped"): "They dropped"}
-LIST_KEYS = {"emails", "phones", "handles", "candidates", "omitted"}
+LIST_KEYS = {"emails", "phones", "handles", "candidates", "omitted", "pinned"}
 # Front-matter keys the format defines. Any other key in a file is the owner's own.
-DEFINED_KEYS = ("whom", "owner", "as_of", "fresh_until", "identity", "quotes", "name", "emails", "phones", "handles",
-                "org", "title", "uid", "query", "candidates", "max_chars", "omitted", "purpose")
+DEFINED_KEYS = ("whom", "owner", "as_of", "since", "fresh_until", "identity", "quotes", "name", "emails", "phones",
+                "handles", "org", "title", "uid", "query", "candidates", "max_chars", "omitted", "purpose", "pinned",
+                "private")
 # Of those, the person keys: the ones that describe the person. One a file holds is the owner's.
 PERSON_KEYS = ("name", "emails", "phones", "handles", "org", "title", "uid")
 # The bookkeeping keys a program rewrites when it refreshes a file. `owner` is not one: a refresh never changes it.
@@ -304,12 +306,12 @@ def lint(text, file=False):
     meta, problems = record["meta"], []
     say = problems.append
 
-    if str(meta.get("whom")) != VERSION:
-        say("front matter: `whom` must be %s" % VERSION)
+    if str(meta.get("whom")) not in VERSIONS:
+        say("front matter: `whom` must be %s" % " or ".join(VERSIONS))
     for key in ("owner", "as_of", "identity", "quotes"):
         if key not in meta or meta[key] == "":
             say("front matter: `%s` is required" % key)
-    for key in ("as_of", "fresh_until"):
+    for key in ("as_of", "since", "fresh_until"):
         if meta.get(key) and not re.fullmatch(DATE, str(meta[key])):
             say("front matter: `%s` must be a date, YYYY-MM-DD" % key)
     if meta.get("identity") and meta["identity"] not in IDENTITY:
@@ -517,10 +519,15 @@ def serve(text):
 
     It holds the four sections and the defined keys. The owner's private
     sections, their own front-matter keys, and any loose text outside list
-    items are left behind.
+    items are left behind. When the Private section holds anything, the
+    record says `private: yes`, so a consumer knows it is partial.
     """
     record = parse(text)
     record["meta"] = {k: v for k, v in record["meta"].items() if k in DEFINED_KEYS}
+    # `private` is worked out from the Private section. A `private:` line in the file is not believed.
+    record["meta"].pop("private", None)
+    if any(line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines):
+        record["meta"]["private"] = "yes"
     if record["meta"].get("identity") in KNOWN:
         record["notes"] = []
     return _render(record)

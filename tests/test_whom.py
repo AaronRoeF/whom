@@ -317,10 +317,17 @@ class Rules(unittest.TestCase):
         self.assertProblem("`owner` is required", self.problems("owner: Riley Chen\n", ""))
         self.assertProblem("needs `name`", self.problems("name: Dana Okafor\n", ""))
         self.assertProblem("`as_of` must be a date", self.problems("as_of: 2026-11-28", "as_of: last week"))
+        self.assertProblem("`since` must be a date", self.problems("as_of: 2026-11-28\n", "as_of: 2026-11-28\nsince: last spring\n"))
         unknown = read("unknown.whom.md")
         self.assertProblem("no sections", whom.lint(unknown + "\n## Who\n- x [a 2026-01-01]\n"))
         ambiguous = swap(read("ambiguous.whom.md"), ', "Dana Okoro <dana@okoro-design.example>"', "")
         self.assertProblem("at least two", whom.lint(ambiguous))
+
+    def test_versions_0_1_and_0_2_lint_and_nothing_else(self):
+        text = read("maya-torres.whom.md")
+        self.assertEqual(whom.lint(text), [])
+        self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.2")), [])
+        self.assertTrue(whom.lint(swap(text, "whom: 0.1", "whom: 0.10")))
 
     def test_the_retired_keys_are_not_part_of_a_record(self):
         found = self.problems("owner: Riley Chen", "holder: Riley Chen")
@@ -1010,6 +1017,22 @@ class WholeFile(unittest.TestCase):
         view = whom.to_json(served)
         self.assertEqual([o["id"] for o in view["open"]], ["O1", "O2"])
         self.assertEqual(view["mutual"][0]["id"], "M1")
+
+    def test_since_and_pinned_survive_serve(self):
+        text = swap(read("maya-torres.whom.md"), "as_of: 2026-11-28\n", "as_of: 2026-11-28\nsince: 2025-03-02\npinned: [title]\n")
+        record = whom.serve(text)
+        self.assertIn("\nsince: 2025-03-02\n", record)
+        self.assertIn("\npinned: [title]\n", record)
+        self.assertEqual(whom.lint(record), [])
+
+    def test_pinned_is_a_list_even_without_brackets(self):
+        text = swap(read("maya-torres.whom.md"), "as_of: 2026-11-28\n", "as_of: 2026-11-28\npinned: title\n")
+        self.assertEqual(whom.parse(text)["meta"]["pinned"], ["title"])
+        self.assertIn("\npinned: [title]\n", whom.serve(text))
+
+    def test_a_private_key_in_the_file_is_not_believed(self):
+        text = swap(read("maya-torres.whom.md"), "quotes: no\n", "quotes: no\nprivate: yes\n")
+        self.assertNotIn("private:", whom.serve(text))
 
     def test_the_json_view_and_a_trimmed_record_never_include_private_content(self):
         self.assertIn("pressure", FILE)
