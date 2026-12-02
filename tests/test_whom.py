@@ -396,6 +396,27 @@ class FrontMatterQuoting(unittest.TestCase):
             self.assertEqual(whom.lint(text), [])
 
 
+class ListLabels(unittest.TestCase):
+    """SPEC section 3: an email address, phone number or handle may end with a label, as a contact card has."""
+
+    def test_only_a_trailing_lowercase_word_is_a_label(self):
+        self.assertEqual(whom.split_label("dana(at)acme.example"), ("dana(at)acme.example", None))
+        self.assertEqual(whom.split_label("+1 555 0142 (iPhone)"), ("+1 555 0142 (iPhone)", None))
+        self.assertEqual(whom.split_label("+1 555 0142 (mobile)"), ("+1 555 0142", "mobile"))
+        self.assertEqual(whom.split_label("ops (west) team@acme.example"), ("ops (west) team@acme.example", None))
+
+    def test_a_labeled_list_survives_serve_unchanged(self):
+        text = swap(read("maya-torres.whom.md"), '["+1 555 0187"]', '["+1 555 0187 (mobile)"]')
+        self.assertIn('\nphones: ["+1 555 0187 (mobile)"]\n', whom.serve(text))
+
+    def test_labels_are_reported_only_when_some_value_has_one(self):
+        self.assertNotIn("labels", whom.to_json(FULL)["person"])
+        text = swap(FULL, '["+1 555 0100"]', '["+1 555 0100 (mobile)"]')
+        person = whom.to_json(text)["person"]
+        self.assertEqual((person["phones"], person["labels"]), (["+1 555 0100"], {"+1 555 0100": "mobile"}))
+        self.assertEqual(person["emails"], whom.to_json(FULL)["person"]["emails"])
+
+
 class ReadingEdges(unittest.TestCase):
     """What an independent reader asked about: leading bytes, and text outside the sections."""
 
@@ -967,6 +988,22 @@ class PersonKeys(unittest.TestCase):
             merged = whom.merge(FULL, fresh)
             self.assertEqual(self.changed(merged), [self.TITLE], fewer)
             self.assertEqual(whom.to_json(merged)["person"]["emails"], self.held["emails"])
+
+    def test_a_list_item_is_compared_by_its_value_not_its_label(self):
+        listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
+        labeled = swap(FRESH, listed, "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]")
+        labeled = swap(labeled, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100 (mobile)"]\n')
+        self.assertEqual(whom.lint(labeled), [])
+        self.assertEqual(len(whom.to_json(labeled)["person"]["labels"]), 3)  # precondition: every item has a label
+        self.assertEqual(self.changed(whom.merge(FULL, labeled)), [self.TITLE])
+        # The other way round: the file's items have labels, the fresh record's do not.
+        file = swap(FULL, "emails: [dana@acme-robotics.example, dana.okafor@mail.example]",
+                    "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]")
+        self.assertEqual(self.changed(whom.merge(file, FRESH)), [self.EMAILS, self.TITLE])
+        # A value the file does not list is reported as the fresh record lists it, label and all.
+        new = swap(FRESH, listed, "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example (work)]")
+        self.assertEqual(self.changed(whom.merge(FULL, new)),
+                         [self.CHANGED % "emails may also include d.okafor@acme-robotics.example (work).", self.TITLE])
 
     def test_a_refresh_that_reports_a_difference_is_stable(self):
         self.assertEqual(self.changed(self.merged), [self.EMAILS, self.TITLE])

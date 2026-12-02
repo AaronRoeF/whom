@@ -66,6 +66,8 @@ MUTANTS = {
          'history = loose + summary + suggested + '),
     23: ('        record["meta"]["private"] = "yes"',
          '        pass'),
+    24: ('        out["person"]["labels"] = labels',
+         '        pass'),
 }
 
 

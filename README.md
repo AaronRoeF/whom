@@ -356,6 +356,10 @@ requirement to prove each test can fail. The full format is in
 
 - **R23.** WHERE a file has a Private section with content, the record made from it SHALL say so in its front matter.
 
+**Labeled addresses**
+
+- **R24.** WHERE an email address or phone number carries a label, the JSON view SHALL report that label.
+
 ## What a file should hold
 
 A WHOM.md file is your private notes about another person. They didn't write

@@ -52,6 +52,8 @@ DATED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
 QUOTE = re.compile(r'"([^"]*)"')
 LABEL = re.compile(r"^([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}): (.+)$")
 UNCONFIRMED = re.compile(r"\s*\(unconfirmed\)$")
+LIST_LABEL = re.compile(r"^(.*\S) \(([a-z][a-z -]{0,19})\)$")  # `+1 555 0142 (mobile)`: a value and its label
+LABELED_KEYS = ("emails", "phones", "handles")  # the list keys whose items may carry a label
 
 
 class WhomError(ValueError):
@@ -90,6 +92,18 @@ def _inline_list(text):
     if current.strip():
         items.append(current)
     return [str(_scalar(i)) for i in items]
+
+
+def split_label(item):
+    """Split a list item into (value, label): `dana@acme.example (work)` is the value with the label `work`.
+
+    A label is a trailing ` (label)` in lowercase, at most 20 characters, as a
+    contact card has it. The label is None when there is none.
+    """
+    match = LIST_LABEL.match(item)
+    if match:
+        return match.group(1), match.group(2)
+    return item, None
 
 
 def _split(text):
@@ -458,6 +472,14 @@ def to_json(text):
         "quotes": meta.get("quotes"),
         "person": {k: meta[k] for k in PERSON_KEYS if k in meta},
     }
+    # The values without their labels, so a consumer that matches an address still finds it. The labels go apart.
+    labels = {}
+    for key in [k for k in LABELED_KEYS if k in out["person"]]:
+        pairs = [split_label(item) for item in out["person"][key]]
+        out["person"][key] = [value for value, _ in pairs]
+        labels.update((value, label) for value, label in pairs if label)
+    if labels:
+        out["person"]["labels"] = labels
     for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):
         if key in meta:
             out[key] = meta[key]
@@ -689,14 +711,16 @@ def _difference(key, held, fresh):
     """What a refresh reports when the fresh value of a person key differs from the one the file holds.
 
     None when it does not differ. A list key differs when the fresh record
-    lists an item the file does not. Case and white space do not count.
+    lists a value the file does not. Items are compared by value: a label,
+    case and white space do not count.
     """
     if key in LIST_KEYS:
         held, fresh = [value if isinstance(value, list) else [value] for value in (held, fresh)]
-        listed, extra = {_same(str(item)) for item in held}, []
+        listed, extra = {_same(split_label(str(item))[0]) for item in held}, []
         for item in fresh:
-            if _same(str(item)) and _same(str(item)) not in listed:
-                listed.add(_same(str(item)))
+            value = _same(split_label(str(item))[0])
+            if value and value not in listed:
+                listed.add(value)
                 extra.append(str(item))
         return "%s may also include %s" % (key, ", ".join(extra)) if extra else None
     held, fresh = [", ".join(map(str, value)) if isinstance(value, list) else str(value) for value in (held, fresh)]

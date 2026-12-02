@@ -368,6 +368,14 @@ class Requirements(unittest.TestCase):
         self.assertEqual(whom.lint(record), [])
         self.assertNotIn("private:", whom.serve(slurp("examples", "maya-torres.whom.md")))
 
+    def test_r24_a_labeled_address_is_reported_with_its_label(self):
+        text = swap(slurp("examples", "maya-torres.whom.md"), "emails: [maya@fernlight.example]",
+                    "emails: [maya@fernlight.example (work), maya@home.example (home)]")
+        self.assertEqual(whom.lint(text), [])  # precondition: the labeled form is valid
+        person = whom.to_json(text)["person"]
+        self.assertEqual(person["emails"], ["maya@fernlight.example", "maya@home.example"])
+        self.assertEqual(person["labels"], {"maya@fernlight.example": "work", "maya@home.example": "home"})
+
 
 # ---------------------------------------------------------------- README and tests stay in step
 

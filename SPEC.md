@@ -108,6 +108,24 @@ comma, a colon, or a bracket. Nested structures are not used.
 A record MUST NOT contain other keys. A file MAY. They are the owner's
 (section 11).
 
+An item in `emails`, `phones` or `handles` MAY end with a label, as a
+contact card has one: a space, then the label in parentheses.
+
+```
+emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]
+phones: ["+1 555 0100 (mobile)"]
+```
+
+A label starts with a lowercase letter and holds only lowercase letters,
+spaces and hyphens, at most 20 characters. Parentheses anywhere else, or
+holding anything else, are part of the value: `dana(at)acme-robotics.example`
+and `+1 555 0100 (iPhone)` have no label. A producer that copies a label
+from a contact card SHOULD write it in lowercase, `(iphone)` for `iPhone`.
+The label is not part of the value. Items are compared by their values, so
+`dana@acme-robotics.example (work)` and `dana@acme-robotics.example` are the
+same address. A label holds no comma, colon or bracket, so it never makes
+an item need quotes.
+
 The defined keys are of two kinds:
 
 - **Person keys** describe the person: `name`, `emails`, `phones`,
@@ -723,9 +741,11 @@ as it is and writes one `Changed:` line per key in History:
 - For `name`, `org`, `title` and `uid`, the fresh value differs when it is
   not the file's value. The line reads `<key> may now be <fresh value>.`
 - For `emails`, `phones` and `handles`, the fresh value differs when it
-  lists an item the file's list does not. The line reads
-  `<key> may also include <those items, separated by commas>.` An item the
-  file lists and the fresh record does not is not a difference.
+  lists a value the file's list does not. Items are compared by value: a
+  label (section 3) does not count. The line reads
+  `<key> may also include <those items, separated by commas>.` Each item
+  is written as the fresh record lists it, label and all. An item the file
+  lists and the fresh record does not is not a difference.
 - Case and white space do not count when two values are compared.
 - A person key the fresh record has no value for is not reported.
 - The line MUST NOT contain a double quote. One in a fresh value is written
@@ -750,7 +770,7 @@ It contains nothing that is not in the record.
 ```
 {
   "whom", "owner", "as_of", "identity", "quotes",
-  "person":   { "name", "emails", "phones", "handles", "org", "title", "uid" },
+  "person":   { "name", "emails", "phones", "handles", "org", "title", "uid", "labels" },
   "since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned",
   "private": true,
   "who":      [ { "label", "text", "confirmed": true | false, "sources": [ { "label", "date" } ] } ],
@@ -767,6 +787,11 @@ It contains nothing that is not in the record.
 ```
 
 - `label` is null unless the line begins with a label.
+- In `person`, `emails`, `phones` and `handles` hold the values without
+  their labels (section 3), so a consumer that matches an address finds it
+  whether or not it has a label. `labels` maps each value that has a label
+  to that label, as in `{"dana@acme-robotics.example": "work"}`. It is
+  present only when some value has a label.
 - In `history`, `date` and `time` are null unless the item is a dated
   entry. A summary line has a null `label` and a null `date`.
 - `confirmed` is false when the line is marked `unconfirmed`, and true
