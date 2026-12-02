@@ -86,14 +86,18 @@ def _scalar(text):
 
 
 def _inline_list(text):
-    """Split "[a, "b, c", d]" on commas that are outside quotes. Every item is text."""
+    """Split "[a, "b, c", d]" on commas that are outside quotes. Every item is text.
+
+    A quotation mark opens a quoted item only at the start of an item. Anywhere
+    else it is text: `[o'brien@acme.example, pat@acme.example]` is two items.
+    """
     items, current, quote = [], "", None
     for ch in text.strip()[1:-1]:
         if quote:
             current += ch
             if ch == quote:
                 quote = None
-        elif ch in "\"'":
+        elif ch in "\"'" and not current.strip():
             quote = ch
             current += ch
         elif ch == ",":
@@ -710,7 +714,7 @@ def _meta_line(key, value):
     if isinstance(value, bool):
         value = "true" if value else "false"
     elif isinstance(value, list):
-        value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^\+|^@", v) else v for v in value) + "]"
+        value = "[" + ", ".join('"%s"' % v if re.search(r"[,<>\[\]:]|^[+@\"']", v) else v for v in value) + "]"
     elif isinstance(value, str) and (_scalar(value) != value or re.search(r"[,:\[\]]", value)):
         # Quoted: a string that would read back as something else (digits, true, a quoted string),
         # and one that holds a comma, a colon or a bracket (SPEC section 3).

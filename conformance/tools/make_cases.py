@@ -346,6 +346,15 @@ def build():
         assert "\n" + line + "\n" in served, line
     for line in ("phones: [+1 555 0187 (mobile), '+1 555 0142']", "org: 'Fernlight'"):
         assert "\n" + line + "\n" in merged("quoting-is-written-one-way"), line
+    marks = swap(maya_file(handles="['maya, clinic forum', \"it's maya\", 'tis-maya]"), "emails: [maya@fernlight.example]",
+                 "emails: [m.o'hara@fernlight.example, maya@fernlight.example]")
+    case("quoting-an-apostrophe-is-text", "a quotation mark opens a quoted item only at the start of an item: an address with an "
+         "apostrophe is one item and the next is another; a quoted item may hold a comma or the other mark; "
+         "an item that begins with a mark is written between quotes", marks)
+    person = whom.to_json(marks)["person"]
+    assert whom.lint(marks) == [] and person["emails"] == ["m.o'hara@fernlight.example", "maya@fernlight.example"]
+    assert person["handles"] == ["maya, clinic forum", "it's maya", "'tis-maya"], person["handles"]
+    assert """\nhandles: ["maya, clinic forum", it's maya, "'tis-maya"]\n""" in whom.serve(marks)
     case("reading-byte-order-mark-and-crlf", "a byte-order mark, blank lines before the front matter and CRLF line endings are read; "
          "serve writes LF and no mark", "﻿\n\n" + maya.replace("\n", "\r\n"))
     assert whom.serve(cases["reading-byte-order-mark-and-crlf"][1]["input.whom.md"]) == whom.serve(maya)

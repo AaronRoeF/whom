@@ -465,6 +465,31 @@ class ListLabels(unittest.TestCase):
 class ReadingEdges(unittest.TestCase):
     """What an independent reader asked about: leading bytes, and text outside the sections."""
 
+    def test_a_quotation_mark_inside_a_list_item_is_text(self):
+        def items(value):
+            return whom._front_matter(["emails: " + value])["emails"]
+        # An apostrophe in an item does not open a quote, so it cannot swallow the comma after it.
+        self.assertEqual(items("[o'brien@acme.example, pat@acme.example]"), ["o'brien@acme.example", "pat@acme.example"])
+        self.assertEqual(items("[Dana O'Neil]"), ["Dana O'Neil"])
+        self.assertEqual(items("[a, b's, c's]"), ["a", "b's", "c's"])
+        self.assertEqual(items('[5" disk, other]'), ['5" disk', "other"])
+        # A mark at the start of an item opens a quoted item, which may hold a comma or the other mark.
+        self.assertEqual(items("""["a, b", 'c', d]"""), ["a, b", "c", "d"])
+        self.assertEqual(items("""[ "Pat O'Brien <pat@acme.example>" , 'say "hi", twice']"""),
+                         ["Pat O'Brien <pat@acme.example>", 'say "hi", twice'])
+        # What the writer writes reads back as itself.
+        for value in (["o'brien@acme.example", "pat@acme.example"], ["Dana O'Neil", "x"], ["'quoted'", "x"],
+                      ["O'Brien, Pat", "x"], ['5" disk', "y"], ["'tis", "x"]):
+            line = whom._meta_line("emails", value)
+            self.assertEqual(whom._front_matter([line])["emails"], value, line)
+        self.assertEqual(whom._meta_line("emails", ["o'brien@acme.example", "'tis"]), """emails: [o'brien@acme.example, "'tis"]""")
+        # In a document: two addresses, both served.
+        text = swap(read("maya-torres.whom.md"), "emails: [maya@fernlight.example]",
+                    "emails: [m.o'hara@fernlight.example, maya@fernlight.example]")
+        self.assertEqual(whom.lint(text), [])
+        self.assertEqual(whom.to_json(text)["person"]["emails"], ["m.o'hara@fernlight.example", "maya@fernlight.example"])
+        self.assertIn("\nemails: [m.o'hara@fernlight.example, maya@fernlight.example]\n", whom.serve(text))
+
     def test_a_byte_order_mark_or_blank_lines_before_the_front_matter_are_skipped(self):
         text = slurp(os.path.join(ROOT, "examples", "unknown.whom.md"))
         self.assertEqual(whom.lint(text), [])  # precondition: the example conforms as it is

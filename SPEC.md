@@ -89,11 +89,20 @@ A string or a list item MAY be written between quotation marks, a pair of
 accept a value with or without them: `phones: [+1 555 0100]` and
 `phones: ["+1 555 0100"]` are the same list.
 
+In a list, a quotation mark opens a quoted item only when it is the first
+character of the item, after any white space. Anywhere else it is part of
+the value, so an apostrophe never hides a comma:
+`emails: [o'brien@acme.example, pat@acme.example]` is two addresses. A
+quoted item ends at the next mark of the same kind and MAY hold a comma or
+the other mark. There is no way to write the mark an item is quoted with
+inside that item.
+
 A program that writes a document MUST quote exactly as follows, so that two
 programs write the same value as the same bytes. It writes `"`, never `'`.
 
 - A list item is quoted when it contains a comma, a colon, `[`, `]`, `<`
-  or `>`, or when it begins with `+` or `@`. No other item is quoted.
+  or `>`, or when it begins with `+`, `@`, `"` or `'`. No other item is
+  quoted. An item with an apostrophe inside it is written as it is.
 - A string that is not in a list is quoted when it contains a comma, a
   colon, `[` or `]`, when it is made of digits only, when it is `true` or
   `false`, or when it begins and ends with the same quotation mark. No
