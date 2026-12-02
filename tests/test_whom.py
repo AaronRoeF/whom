@@ -1319,6 +1319,10 @@ class Changes(unittest.TestCase):
     def test_an_ordinary_entry_is_not_a_change(self):
         for line in ("2026-11-20: Call. Dana raised the program committee. [meeting-notes 2026-11-20]",
                      "2026-11-20: Set up to discuss pricing. [calendar 2026-11-20]",  # `up` is not a key
+                     "2026-11-20: Added Maya to candidates. [notes 2026-11-20]",  # a key, but not a person key
+                     "2026-11-20: Set purpose to one side. [notes 2026-11-20]",
+                     "2026-11-20: Removed myself from query. [notes 2026-11-20]",
+                     "2026-11-20: Set since to 2026-01-01. [notes 2026-11-20]",
                      "Set title to CEO. [contacts 2026-11-20]",  # no date: a summary line
                      "Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]",
                      "2026-11-20: Changed title from Founder to CEO [contacts 2026-11-20]"):  # no period
@@ -1350,6 +1354,45 @@ class Changes(unittest.TestCase):
         self.assertEqual(whom.changes(record, "org"), [])
         self.assertEqual([c["date"] for c in whom.changes(record, None)], ["2026-11-10"])  # the Private changes
 
+    def test_an_unconfirmed_change_entry_does_not_date_a_value(self):
+        text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                    "- 2026-11-27: Changed title from CEO to Chair. (unconfirmed) [contacts 2026-11-27]\n"
+                    "- 2026-11-20: Changed title from Founder to CEO. [contacts 2026-11-20]\n")
+        record = whom.parse(text)
+        self.assertEqual([(c["date"], c["new"]) for c in whom.changes(record, "title")], [("2026-11-20", "CEO")])
+        self.assertEqual(whom.value_date(record, "title"), "2026-11-20")
+        history = whom.to_json(text)["history"]  # the view still shows it, and says it is not confirmed
+        self.assertEqual((history[-2]["change"]["new"], history[-2]["confirmed"]), ("Chair", False))
+
+    def test_a_change_entry_dated_after_as_of_is_not_a_change(self):
+        maya = read("maya-torres.whom.md")
+        self.assertIn("\nas_of: 2026-11-28\n", maya)  # precondition
+        on_the_day = swap(maya, "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                          "- 2026-11-28: Set org to Fernlight. [contacts 2026-11-28]\n")
+        self.assertEqual(whom.lint(on_the_day), [])
+        self.assertEqual(whom.value_date(whom.parse(on_the_day), "org"), "2026-11-28")
+        for entry in ("Set org to Future. [contacts 2026-11-28]", "Changed private notes. [owner 2026-11-28]"):
+            later = swap(maya, "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n", "- 2026-12-25: %s\n" % entry)
+            record = whom.parse(later)
+            self.assertEqual(whom.changes(record, "org") + whom.changes(record, None), [])
+            self.assertEqual(whom.value_date(record, "org"), "2026-11-28")
+            self.assertTrue(any("after `as_of`" in p for p in whom.lint(later)), entry)
+        file = swap(FILE, "## History\n", "## History\n- 2027-01-01: Set org to Future. [contacts 2026-11-28]\n")
+        self.assertTrue(any("after `as_of`" in p for p in whom.lint(file, file=True)))
+
+    def test_a_value_that_is_not_text_is_written_and_read_back_as_text(self):
+        self.assertEqual(whom.parse(swap(read("maya-torres.whom.md"), "title: Founder\n",
+                                         "title: Founder\nuid: 12345\n"))["meta"]["uid"], 12345)  # precondition
+        line = whom.change_line("2026-12-01", "uid", "set", None, 12345, "contacts")
+        self.assertEqual(line, "- 2026-12-01: Set uid to 12345. [contacts 2026-12-01]")
+        self.assertEqual(self.read(line), {"key": "uid", "kind": "set", "old": None, "new": "12345"})
+        self.assertEqual(self.read(whom.change_line("2026-12-01", "uid", "changed", 12345, True, "contacts")),
+                         {"key": "uid", "kind": "changed", "old": "12345", "new": "True"})
+        self.assertEqual(self.read(whom.change_line("2026-12-01", "phones", "removed", 5550142, None, "contacts"))["old"],
+                         "5550142")
+        with self.assertRaises(whom.WhomError):
+            whom.change_line("2026-12-01", "title", "set", None, None, "contacts")  # no value to write
+
     def test_value_date_falls_back_to_since_and_then_to_as_of(self):
         maya = read("maya-torres.whom.md")
         self.assertEqual(whom.value_date(whom.parse(maya), "title"), "2026-11-28")
@@ -1372,6 +1415,9 @@ class Changes(unittest.TestCase):
         under = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
                      "- 2026-11-27: Changed private notes. [owner 2026-11-27]\n  - She is under pressure.\n")
         self.assertTrue(any("private notes" in p for p in whom.lint(under)))
+        two = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                   "- 2026-11-27: Changed private notes. [owner 2026-11-27] [notes-app 2026-11-27]\n")
+        self.assertEqual(whom.lint(two), [])  # one-word source labels, however many, hold no notes
 
 
 if __name__ == "__main__":

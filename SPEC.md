@@ -299,14 +299,22 @@ sentences:
 | `Removed <value> from <key>.` | An item taken out of a list, or a single value cleared |
 | `Changed private notes.` | A change to the Private section (section 11.1) |
 
-- `<key>` is a front-matter key this document defines (section 3). A
-  dated entry that names any other word there is an ordinary entry.
+- `<key>` is a person key (section 3): `name`, `emails`, `phones`,
+  `handles`, `org`, `title` or `uid`. A dated entry that names any other
+  word there, another front-matter key included, is an ordinary entry.
+- A change entry MUST NOT be dated after `as_of`: a change is logged once
+  it is made. A consumer MUST NOT take one dated after `as_of` for a
+  change, and `whom.py lint` reports it.
+- A change entry marked `unconfirmed` (section 5.3) is something to
+  check, not a change. A consumer MUST NOT take it for the newest change
+  to a key or date a value by it.
 - A producer that writes a change entry MUST use these words, in this
   order, with one space between them, and MUST end the sentence with one
   period. Nothing else comes before the source tags. A dated entry in any
   other wording is not a change entry.
 - A value is written exactly as the front matter holds it, with its label
-  if it has one (section 3). A value MAY contain spaces and periods. The
+  if it has one (section 3). It is text: a `uid` of `12345` is written and
+  read back as those five characters. A value MAY contain spaces and periods. The
   period that ends the sentence is not part of the value, so a value that
   ends in a period is followed by a second one: `Set org to Acme Inc..`
 - The key has no space in it, so `Set`, `Added` and `Removed` read one way
@@ -323,9 +331,10 @@ sentences:
   up to the first `` ` to ``. A producer MUST NOT write a change entry
   that does not read back as the change it records; an old value that
   contains `` ` to `` cannot be written in one.
-- A consumer finds the newest change to a key by date. Of two change
-  entries with the same date, the one higher in the file is the newer.
-- The date a value dates from is the date of the newest change entry for
+- A consumer finds the newest change to a key by date, among the change
+  entries that are confirmed and not dated after `as_of`. Of two with the
+  same date, the one higher in the file is the newer.
+- The date a value dates from is the date of that newest change entry for
   its key. With no change entry it is `since`, and with no `since` it is
   `as_of`.
 
@@ -732,8 +741,14 @@ notes changed and when, and nothing of what they say.
 - 2026-12-01: Changed private notes. [owner 2026-12-01]
 ```
 
-`whom.py lint` reports a dated entry that begins `Changed private notes`
-and holds anything besides that sentence and its source tags.
+Each source label on the entry MUST be one word, such as `owner`, so that
+no text rides in a source tag.
+
+`whom.py lint` reports a dated entry that begins with the words `changed
+private notes`, in any capitals and with any white space between them, and
+is not exactly that entry: it holds anything besides the sentence and its
+source tags, has a line under it, or has a source label of more than one
+word.
 
 ### 11.2 Whose content is whose
 
@@ -866,8 +881,11 @@ It contains nothing that is not in the record.
 - In `history`, `date` and `time` are null unless the item is a dated
   entry. A summary line has a null `label` and a null `date`.
 - In `history`, `change` is present only when the item is a change entry
-  (section 5.2). `old` is null for `set` and `added`, and `new` is null
-  for `removed`. For `private`, `key`, `old` and `new` are all null.
+  (section 5.2). It is present on one marked `unconfirmed`, whose
+  `confirmed` is false, and on one dated after `as_of`; neither counts as
+  a change (section 5.2). `old` and `new` are strings. `old` is null for
+  `set` and `added`, and `new` is null for `removed`. For `private`,
+  `key`, `old` and `new` are all null.
   `text` still holds the sentence as written.
 - `confirmed` is false when the line is marked `unconfirmed`, and true
   otherwise.

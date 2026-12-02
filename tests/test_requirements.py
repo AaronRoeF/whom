@@ -381,11 +381,18 @@ class Requirements(unittest.TestCase):
         self.assertEqual(whom.private_change_line("2026-12-01", "owner"),
                          "- 2026-12-01: Changed private notes. [owner 2026-12-01]")
         self.assertEqual(whom.lint(FILE, file=True), [])  # precondition
-        clean = swap(FILE, "## History\n", "## History\n" + whom.private_change_line("2026-12-01", "owner") + "\n")
+        clean = swap(FILE, "## History\n", "## History\n" + whom.private_change_line("2026-11-27", "owner") + "\n")
         self.assertEqual(whom.lint(clean, file=True), [])  # precondition: the entry with no content is valid
         leaked = swap(FILE, "## History\n",
                       "## History\n- 2026-12-01: Changed private notes: under pressure to show results. [owner 2026-12-01]\n")
         self.assertTrue(any("private notes" in p for p in whom.lint(leaked, file=True)))
+        # However the words are spaced or capitalized, and wherever the text hides, source label included.
+        for entry in ("changed private notes: she is under pressure. [owner 2026-11-27]",
+                      "Changed  private notes: she is under pressure. [owner 2026-11-27]",
+                      "Changed Private notes: she is under pressure. [owner 2026-11-27]",
+                      "Changed private notes. [she is under pressure 2026-11-27]"):
+            leaked = swap(FILE, "## History\n", "## History\n- 2026-11-27: %s\n" % entry)
+            self.assertTrue(any("private notes" in p for p in whom.lint(leaked, file=True)), entry)
 
 
 # ---------------------------------------------------------------- README and tests stay in step

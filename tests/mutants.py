@@ -68,7 +68,7 @@ MUTANTS = {
          '        pass'),
     24: ('        out["person"]["labels"] = labels',
          '        pass'),
-    25: ('        if entry["date"] and entry["text"].startswith(PRIVATE_CHANGE) and (',
+    25: ('        if entry["date"] and PRIVATE_ENTRY.match(entry["text"]) and (',
          '        if False and ('),
 }
 
