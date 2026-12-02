@@ -672,7 +672,10 @@ step drops everything it names at once:
 
 1. Log entries (dated History entries that are not scheduled), one at a
    time: change entries first, oldest first, then interaction entries
-   (the other log entries), oldest first.
+   (the other log entries), oldest first. Oldest is by date, then by
+   time; on one date, an entry with no time goes before one with a time.
+   Of two entries with the same date and time, the one lower in the log
+   goes first, since the log is newest first.
 2. The remaining History lines that are not scheduled entries and not
    `Next:` lines.
 3. Open lines marked `done` or `dropped`.

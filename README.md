@@ -358,7 +358,7 @@ requirement to prove each test can fail. The full format is in
 - **R10.** WHEN a program refreshes a file, the program SHALL leave every line that is the owner's unchanged except an Open line marked `done` or `dropped`.
 - **R11.** WHEN a program makes a record from a file, the program SHALL remove the Private section and everything else the format does not define.
 - **R12.** WHEN a consumer sets a size limit, the program SHALL return a record within the limit that lists every section it left out.
-- **R13.** WHILE a record is over its size limit, the program SHALL drop log entries oldest first before any other line.
+- **R13.** WHILE a record is over its size limit, the program SHALL drop log entries, each kind oldest first, before any other line.
 - **R14.** The JSON view SHALL contain nothing that is absent from the record.
 
 **Extending**
