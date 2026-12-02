@@ -345,7 +345,8 @@ class Requirements(unittest.TestCase):
         self.assertEqual(whom.lint(text), [])  # precondition: the labeled form is valid
         person = whom.to_json(text)["person"]
         self.assertEqual(person["emails"], ["maya@fernlight.example", "maya@home.example"])
-        self.assertEqual(person["labels"], {"maya@fernlight.example": "work", "maya@home.example": "home"})
+        self.assertEqual(person["labels"], {"maya@fernlight.example": "work", "maya@home.example": "home",
+                                            "+1 555 0187": "mobile"})
 
     def test_r25_a_private_change_entry_holds_no_private_text(self):
         self.assertEqual(whom.private_change_line("2026-12-01", "owner"),
@@ -377,7 +378,7 @@ class Requirements(unittest.TestCase):
 
     def test_r28_a_missing_fresh_value_never_removes_a_key(self):
         merged = whom.merge(maya_file(), maya_fresh(drop=("phones", "org")))
-        self.assertIn('\nphones: ["+1 555 0187"]\n', merged)
+        self.assertIn('\nphones: ["+1 555 0187 (mobile)"]\n', merged)
         self.assertIn("\norg: Fernlight\n", merged)
 
     def test_r29_change_entries_go_before_interaction_entries(self):

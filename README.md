@@ -59,7 +59,8 @@ carry the card's `uid`.
 tool that resolves mail, calendar, iMessage and contacts into one entry per
 person. Any program can write or read the format.
 
-> **Version 0.1.** The rules are in [SPEC.md](SPEC.md). The reference reader
+> **Version 0.2.** The rules are in [SPEC.md](SPEC.md), and what changed
+> from 0.1 is in [section 15](SPEC.md#15-versioning). The reference reader
 > and its tests are in this repo. exo-mesh is the first producer, and its
 > WHOM.md support is being built now.
 
@@ -101,7 +102,7 @@ person. Any program can write or read the format.
 
 ```markdown
 ---
-whom: 0.1
+whom: 0.2
 owner: Riley Chen
 as_of: 2026-11-28
 fresh_until: 2026-12-05
@@ -109,7 +110,7 @@ identity: confirmed
 quotes: no
 name: Maya Torres
 emails: [maya@fernlight.example]
-phones: ["+1 555 0187"]
+phones: ["+1 555 0187 (mobile)"]
 org: Fernlight
 title: Founder
 ---
@@ -206,15 +207,23 @@ a Mutual entry only as `proposed`, never as agreed. The full rules are in
 History holds summary lines (first and last contact, how often, who
 starts), labeled lines such as `Next:`, `Kept:` and `Changed:`, and dated
 entries. A dated entry after `as_of` is scheduled. One on or before it is
-part of the log: one line per interaction, newest first.
+part of the log, newest first. There's one log for two things: what
+happened between you, one line per interaction, and every change to the
+person's details, one line per change:
 
 ```
+- 2026-11-24: Added +1 555 0187 (mobile) to phones. [contacts 2026-11-24]
 - 2026-11-21: Call about pricing for clinic chains. [calendar 2026-11-21]
 - 2026-09-30: Email. Introduced Maya to Omar Haddad. [mail 2026-09-30]
 ```
 
-The log is optional. A refresh adds to it and never removes from it, and
-when a record is cut to a size, the oldest log lines go first. See
+A change entry is one of five fixed sentences, so a program can find the
+newest change to a key. One of them, `Changed private notes.`, says that
+your private notes changed and when, and nothing of what they say.
+
+The log is optional. A refresh adds to it and never removes from it. When
+a record is cut to a size, log lines go first: change entries before
+interaction entries, each kind oldest first. See
 [SPEC.md, section 5.2](SPEC.md#52-the-three-kinds-of-history-line).
 
 ### Files link into a graph
@@ -248,12 +257,19 @@ The file you keep about a person is the WHOM.md file. There's no second
 file. What a program is handed is a record: the four sections, and nothing
 private.
 
-- **`## Private`** holds what you wouldn't share: your own read of a
-  situation, something told to you in confidence. It's never in a record,
-  a refresh never changes it, and only the tools you allow may read it.
+- **`## Private`** holds what you wouldn't share: your own read of the
+  person or a situation, something told to you in confidence, their
+  health, money or family trouble. It's never in a record, a refresh never
+  changes it, and only the tools you allow may read it. Out-of-date notes
+  stay: they can still be useful context. A record made from a file with
+  private notes says `private: yes`, so a program knows it isn't seeing
+  everything.
 - **Anything else you add is yours too.** Other sections (meeting prep,
   ideas) and your own front-matter keys stay in the file and are never
   handed to a program. `whom.py serve` shows exactly what a program gets.
+- **What's on a contact card is never private.** Names, titles, companies,
+  addresses, phone numbers, birthdays, websites and social profiles go in
+  the header or in Who, where a record carries them.
 - **A refresh changes only what a program owns:** the header's bookkeeping
   keys (`as_of`, `fresh_until` and the like), History's summary lines and
   scheduled entries, and lines still marked `unconfirmed`. Everything else
@@ -296,6 +312,9 @@ private.
     ```
 
     The line goes away at the next refresh once the two agree.
+  - **Addresses and numbers keep their labels,** as on a contact card:
+    `+1 555 0187 (mobile)`. Items are compared without the label, so a
+    refresh never adds a number you already have under another label.
 
   See [SPEC.md, section 11.3](SPEC.md#113-refreshing).
 
@@ -324,8 +343,8 @@ evidence, so it gets written down once. Live sources still feed the file: a
 program refreshes the lines it owns on a schedule you set.
 
 **Why Markdown, not JSON?** You can edit files by hand, and Markdown is
-smaller. Three of the examples are 1,418, 1,903 and 2,809 characters as
-Markdown, and 2,603, 3,796 and 5,141 as compact JSON. Programs that want
+smaller. Three of the examples are 1,427, 1,903 and 2,805 characters as
+Markdown, and 2,637, 3,796 and 5,137 as compact JSON. Programs that want
 typed fields can use the JSON view (`whom.py json`).
 
 ## Requirements
@@ -417,7 +436,7 @@ here.
   when the person told you them freely. Anything sensitive goes under
   `## Private`, and that section stays light too.
 - Judgments of character. "Prefers short emails" is useful. A verdict on the
-  person is outside what this format is for.
+  person belongs under `## Private`, if anywhere.
 
 **Where a file and a record go**
 
@@ -440,12 +459,12 @@ here.
   brings legal duties, including a person's right to see what's held about
   them. This isn't legal advice.
 
-## What 0.1 doesn't do
+## What 0.2 doesn't do
 
 - **One implementation so far.** The reference reader here is the only
   released code that reads or writes the format.
 - **Agreed means you hold both people's words, nothing more.** A file is one
-  person's. Nothing in 0.1 lets the other person confirm or reject a Mutual
+  person's. Nothing in 0.2 lets the other person confirm or reject a Mutual
   entry. The match code lets two people compare, and that's all.
 - **No signatures and no exchange protocol.** How two people's tools would
   send each other a Mutual entry, and how either would prove who wrote it,
@@ -467,13 +486,15 @@ here.
   scheduled entry whose date has passed: it joins the log as written, even
   if the meeting didn't happen. Remove a wrong entry by hand.
 - **English keywords.** `I will`, `They will`, the status words, the History
-  labels and the section names are fixed English strings.
+  labels, the change entries and the section names are fixed English
+  strings.
 - **Size is counted in characters** (Unicode code points). Characters can be
   counted without knowing which model will read the record.
 - **The front matter is a small subset of YAML:** flat keys, scalars and
   inline lists. A general YAML parser reads it; this reader doesn't read
   general YAML. A YAML 1.1 parser reads `quotes: no` and `quotes: yes` as
-  false and true. This reader reads them as the words `no` and `yes`.
+  false and true, and `uid: 007` as the number 7. This reader reads the
+  words `no` and `yes`, and a person key is always text.
 
 ## Examples
 
@@ -481,13 +502,13 @@ Every person and company in [`examples/`](examples) is invented.
 
 | File | What it shows |
 |---|---|
-| [maya-torres.whom.md](examples/maya-torres.whom.md) | The example above: a friend asking for startup advice. Who lines for the company, a `Kept:` introduction, a scheduled board meeting, a `Next:` line, an introduction still Open, links to two other files, and a Mutual entry. |
+| [maya-torres.whom.md](examples/maya-torres.whom.md) | The example above: a friend asking for startup advice. Who lines for the company, a `Kept:` introduction, a scheduled board meeting, a `Next:` line, an introduction still Open, links to two other files, a Mutual entry, and a phone number with a label. |
 | [omar-haddad.whom.md](examples/omar-haddad.whom.md) | The other end of an introduction: a `Related:` line that links back to Maya, and the introduction in the log. |
 | [dana-okafor.whom.md](examples/dana-okafor.whom.md) | A full record: all four sections, labeled Who lines, an interaction log, a `Next:` line, an Open line marked `done`, a superseded Mutual entry, a proposed one, quotes as evidence. Riley's view of Dana. |
 | [riley-chen.whom.md](examples/riley-chen.whom.md) | Dana's view of Riley. Different notes, mirrored Open lines, and the same gold-sponsorship Mutual entry with the same match code. |
 | [dana-okafor.small.whom.md](examples/dana-okafor.small.whom.md) | The first record after `whom.py trim --max-chars 900`. |
-| [dana-okafor.file.whom.md](examples/dana-okafor.file.whom.md) | A file: the four sections, a `## Private` section for what's sensitive, and the owner's own keys, meeting prep and ideas. Check it with `lint --file`; `serve` shows the record a program would get. |
-| [sam-rivera.whom.md](examples/sam-rivera.whom.md) | A friend: labeled Who lines for family, interests and topics, a `Kept:` line in History, and a Mutual entry marked `done`. |
+| [dana-okafor.file.whom.md](examples/dana-okafor.file.whom.md) | A file: the four sections, a `## Private` section for what's sensitive, `since` (the date its values are known from), and the owner's own keys, meeting prep and ideas. Check it with `lint --file`; `serve` shows the record a program would get, which says `private: yes`. |
+| [sam-rivera.whom.md](examples/sam-rivera.whom.md) | A friend: labeled Who lines for family, interests and topics, a `Kept:` line in History, and a Mutual entry marked `done`. It says `whom: 0.1`, the version before this one, which a reader still accepts. |
 | [new-contact.whom.md](examples/new-contact.whom.md) | Someone who wrote yesterday. Identity is `probable`, the Who line and the one Open line are `unconfirmed`, and the unanswered question is a History fact, not an Open line. |
 | [unknown.whom.md](examples/unknown.whom.md) | Nothing on this person. |
 | [ambiguous.whom.md](examples/ambiguous.whom.md) | More than one person matches. |

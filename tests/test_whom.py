@@ -69,6 +69,17 @@ title: VP Partnerships
 """
 
 
+def as_0_1(text):
+    """`text` with its version line rewritten to 0.1, whatever it says."""
+    return re.sub(r"(?m)^whom: .*$", "whom: 0.1", text, count=1)
+
+
+def maya_0_1():
+    """The Maya example as a 0.1 record: the version line rewritten and the phone's label taken off (a 0.1 record
+    holds no label)."""
+    return swap(as_0_1(read("maya-torres.whom.md")), '["+1 555 0187 (mobile)"]', '["+1 555 0187"]')
+
+
 def pin(text, keys):
     """The file with `keys` pinned. It says 0.2: a 0.1 record holds no `pinned`."""
     return swap(re.sub(r"(?m)^whom: .*$", "whom: 0.2", text, count=1), "\n---\n", "\npinned: [%s]\n---\n" % keys)
@@ -339,7 +350,7 @@ class Rules(unittest.TestCase):
         self.assertProblem("in that order", whom.lint(swapped))
 
     def test_header_rules(self):
-        self.assertProblem("`whom` must be", self.problems("whom: 0.1", "whom: 9"))
+        self.assertProblem("`whom` must be", self.problems("whom: 0.2", "whom: 9"))
         self.assertProblem("`owner` is required", self.problems("owner: Riley Chen\n", ""))
         self.assertProblem("needs `name`", self.problems("name: Dana Okafor\n", ""))
         self.assertProblem("`as_of` must be a date", self.problems("as_of: 2026-11-28", "as_of: last week"))
@@ -350,13 +361,13 @@ class Rules(unittest.TestCase):
         self.assertProblem("at least two", whom.lint(ambiguous))
 
     def test_versions_0_1_and_0_2_lint_and_nothing_else(self):
-        text = read("maya-torres.whom.md")
+        text = maya_0_1()
         self.assertEqual(whom.lint(text), [])
         self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.2")), [])
         self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.10")), ["front matter: `whom` must be 0.1 or 0.2"])
 
     def test_a_0_1_record_holds_nothing_that_0_1_does_not_allow(self):
-        maya = read("maya-torres.whom.md")
+        maya = maya_0_1()
         self.assertEqual((whom.lint(maya), whom.parse(maya)["meta"]["whom"]), ([], "0.1"))  # precondition
         holds = {"`since`": "emails: [maya@fernlight.example]\nsince: 2025-03-02",
                  "`pinned`": "emails: [maya@fernlight.example]\npinned: [title]",
@@ -438,7 +449,8 @@ class ListLabels(unittest.TestCase):
         self.assertEqual(whom.split_label("ops (west) team@acme.example"), ("ops (west) team@acme.example", None))
 
     def test_a_labeled_list_survives_serve_unchanged(self):
-        text = swap(read("maya-torres.whom.md"), '["+1 555 0187"]', '["+1 555 0187 (mobile)"]')
+        text = read("maya-torres.whom.md")
+        self.assertIn('\nphones: ["+1 555 0187 (mobile)"]\n', text)  # precondition: the example has a label
         self.assertIn('\nphones: ["+1 555 0187 (mobile)"]\n', whom.serve(text))
 
     def test_labels_are_reported_only_when_some_value_has_one(self):
@@ -1239,7 +1251,7 @@ class Evidence(unittest.TestCase):
         self.assertIn("\ntitle: Chair\n", merged)
 
     def test_a_0_1_file_refreshed_with_a_0_2_record(self):
-        file = read("maya-torres.whom.md")
+        file = maya_0_1()
         self.assertIn("\nwhom: 0.1\n", file)  # precondition
         self.assertNotIn("\nsince:", file)  # precondition
         merged = whom.merge(file, maya_fresh())
@@ -1389,7 +1401,7 @@ class Evidence(unittest.TestCase):
                            emails="[MAYA@fernlight.example, maya@new.example (work), m@home.example]", phones='["+1 555 0199"]')
         merged = whom.merge(maya_file(), fresh)
         self.assertIn("\nemails: [maya@fernlight.example, maya@new.example (work), m@home.example]\n", merged)
-        self.assertIn('\nphones: ["+1 555 0187", "+1 555 0199"]\n', merged)  # a source never removes an item
+        self.assertIn('\nphones: ["+1 555 0187 (mobile)", "+1 555 0199"]\n', merged)  # a source never removes an item
         self.assertEqual(self.log(merged), ["- 2026-12-01: Added m@home.example to emails. [refresh 2026-12-01]",
                                             "- 2026-12-01: Added +1 555 0199 to phones. [refresh 2026-12-01]",
                                             "- 2026-11-30: Added maya@new.example (work) to emails. [contacts 2026-11-30]"])
@@ -1443,7 +1455,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual(whom.lint(merged, file=True), [])
 
     def test_the_version_is_the_higher_of_the_two_and_since_is_set_once(self):
-        fresh = re.sub(r"(?m)^whom: .*$", "whom: 0.1", maya_fresh(), count=1)
+        fresh = as_0_1(maya_fresh(phones='["+1 555 0187"]'))  # a 0.1 record holds no label
         self.assertEqual(whom.lint(fresh), [])
         merged = whom.merge(maya_file(), fresh)
         self.assertIn("\nwhom: 0.2\n", merged)
@@ -1454,7 +1466,7 @@ class Evidence(unittest.TestCase):
         self.assertIn("\nsince: 2025-03-02\n", kept)
         self.assertEqual(kept.count("since:"), 1)
         # Two 0.1 documents give a 0.2 file: the file now holds `since`, which a 0.1 record may not.
-        old = whom.merge(read("maya-torres.whom.md"), fresh)
+        old = whom.merge(maya_0_1(), fresh)
         self.assertIn("\nwhom: 0.2\n", old)
         self.assertEqual((whom.lint(old, file=True), whom.lint(whom.serve(old))), ([], []))
 
@@ -1466,7 +1478,7 @@ class PersonKeysAreText(unittest.TestCase):
         text = swap(read("maya-torres.whom.md"), "title: Founder\n", 'title: true\nuid: 007\nhandles: [007, true, "@maya"]\n')
         meta = whom.parse(text)["meta"]
         self.assertEqual((meta["title"], meta["uid"], meta["handles"]), ("true", "007", ["007", "true", "@maya"]))
-        self.assertEqual((meta["phones"], meta["name"]), (["+1 555 0187"], "Maya Torres"))  # quotes still come off
+        self.assertEqual((meta["phones"], meta["name"]), (["+1 555 0187 (mobile)"], "Maya Torres"))  # quotes still come off
         person = whom.to_json(text)["person"]
         self.assertEqual((person["title"], person["uid"]), ("true", "007"))
         for written in (whom.serve(text), whom.trim(text, 5000), whom.merge(text, maya_fresh())):
@@ -1536,7 +1548,7 @@ class WholeFile(unittest.TestCase):
 
     def test_serving_and_trimming_keep_the_version(self):
         # A record with nothing 0.1 does not allow in a record: no since, pinned, private or labeled list item.
-        maya = read("maya-torres.whom.md")
+        maya = maya_0_1()
         for version in ("0.1", "0.2"):
             text = re.sub(r"(?m)^whom: .*$", "whom: " + version, maya, count=1)
             self.assertIn("\nwhom: %s\n" % version, text)
@@ -1544,13 +1556,13 @@ class WholeFile(unittest.TestCase):
                 self.assertIn("\nwhom: %s\n" % version, out)
 
     def test_a_record_that_holds_what_0_1_does_not_allow_says_0_2(self):
-        self.assertIn("\nwhom: 0.1\n", FILE)
-        self.assertIn("\n## Private\n", FILE)  # precondition: the record will say private: yes
-        record = whom.serve(FILE)
+        file = as_0_1(FILE)
+        self.assertIn("\n## Private\n", file)  # precondition: the record will say private: yes
+        record = whom.serve(file)
         self.assertIn("\nwhom: 0.2\n", record)
         self.assertEqual(whom.lint(record), [])
-        self.assertEqual(whom.to_json(FILE)["whom"], "0.2")  # the view of a file is the view of its record
-        maya = read("maya-torres.whom.md")
+        self.assertEqual(whom.to_json(file)["whom"], "0.2")  # the view of a file is the view of its record
+        maya = maya_0_1()
         self.assertIn("\nwhom: 0.1\n", whom.serve(maya))
         for new in ("emails: [maya@fernlight.example (work)]", "emails: [maya@fernlight.example]\nsince: 2025-03-02",
                     "emails: [maya@fernlight.example]\npinned: [title]"):
@@ -1559,7 +1571,7 @@ class WholeFile(unittest.TestCase):
             self.assertEqual((whom.to_json(text)["whom"], whom.lint(whom.serve(text))), ("0.2", []), new)
 
     def test_a_record_cut_to_the_floor_says_0_1_again_when_nothing_new_is_left(self):
-        maya = swap(read("maya-torres.whom.md"), "emails: [maya@fernlight.example]",
+        maya = swap(maya_0_1(), "emails: [maya@fernlight.example]",
                     "emails: [maya@fernlight.example (work)]\nsince: 2025-03-02")
         self.assertIn("\nwhom: 0.1\n", maya)
         self.assertIn("\nwhom: 0.2\n", whom.trim(maya, 600))  # the label and since are still there
@@ -1567,7 +1579,7 @@ class WholeFile(unittest.TestCase):
         self.assertEqual([key for key in ("emails", "since") if key + ":" in floor], [])  # the floor dropped both
         self.assertIn("\nwhom: 0.1\n", floor)
         self.assertEqual(whom.lint(floor), [])
-        self.assertIn("\nwhom: 0.2\n", whom.trim(FILE, 10))  # private: yes stays at the floor, and so does 0.2
+        self.assertIn("\nwhom: 0.2\n", whom.trim(as_0_1(FILE), 10))  # private: yes stays at the floor, and so does 0.2
 
     def test_private_yes_survives_the_trim_floor(self):
         for text in (FILE, whom.serve(FILE)):
@@ -1604,8 +1616,8 @@ class WholeFile(unittest.TestCase):
         # The program's parts are new.
         self.assertIn("as_of: 2026-12-05", after)
         self.assertIn("fresh_until: 2026-12-12", after)
-        self.assertIn("whom: 0.2", after)  # the file now holds `since`
-        self.assertIn("since: 2026-11-28", after)
+        self.assertIn("whom: 0.2", after)
+        self.assertIn("since: 2026-11-20", after)  # the file has `since`, and a refresh never changes it
         # The person's details: a value the program gives no date for replaces nothing. A list gains an item,
         # after the ones the owner listed, and the log says so.
         self.assertNotIn("title: VP Partnerships", after)

@@ -1,6 +1,6 @@
 # WHOM.md specification
 
-Version 0.1.
+Version 0.2. What changed from 0.1 is in section 15.
 
 The words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 [`whom.py`](whom.py) is the executable form of this document. If the two
@@ -188,6 +188,7 @@ The person keys map onto JSContact (RFC 9553):
 | `org` | `organizations.*.name` |
 | `title` | `titles.*.name` |
 | `uid` | `uid` |
+| The label on an item of `emails`, `phones`, `handles` | `emails.*.label`, `phones.*.label`, `onlineServices.*.label` |
 
 ## 4. Sources
 
@@ -285,15 +286,17 @@ its start.
 
 - A dated entry later than `as_of` is **scheduled**: it is on the calendar
   and has not happened yet.
-- A dated entry on or before `as_of` is part of **the log**: one entry per
-  interaction, saying what happened. The log is optional. It SHOULD be
-  newest first. A refresh adds to the log and never removes from it
-  (section 11.3).
+- A dated entry on or before `as_of` is part of **the log**. There is one
+  log, and it holds two kinds of entry: what happened between the two
+  people, one entry per interaction, and each change to a person key or
+  to the Private section, one change entry per change (below). The log is
+  optional. It SHOULD be newest first. A refresh adds to the log and never
+  removes from it (section 11.3).
 
-A **change entry** is a dated entry that records a change to a
-front-matter key. It is part of the log, so it is never removed, and the
-value a key had before is not lost. Its text is exactly one of five
-sentences:
+A **change entry** is a dated entry that records a change to a person key
+or to the Private section. It is part of the log, so it is never removed,
+and the value a key had before is not lost. Its text is exactly one of
+five sentences:
 
 ```
 - 2026-11-27: Changed title from Founder to CEO. [contacts 2026-11-27]
@@ -624,7 +627,7 @@ conforming record, not an error:
 
 ```
 ---
-whom: 0.1
+whom: 0.2
 owner: Riley Chen
 as_of: 2026-11-28
 identity: unknown
@@ -722,8 +725,12 @@ separate notes file.
 ### 11.1 Private content
 
 A file MAY contain a `## Private` section, for notes the owner would not
-want to share: their own read of a situation, something told to them in
-confidence.
+want to share with others: psychological and character material, and
+sensitive personal information. That covers the owner's own read of the
+person or of a situation, health, family trouble, finances and pay, job
+moves that are not public, what was told in confidence, what other people
+said about the person, legal matters, credentials, and deal terms that are
+not public.
 
 An owner SHOULD keep it light. A file of sensitive facts about people is a
 liability if it leaks. What is truly private is better kept elsewhere, or
@@ -734,6 +741,19 @@ not written down.
 - Under pressure to show results by Q2. [call 2026-11-20]
 - Her manager leaves in January. Do not raise it unless she does. [call 2026-11-20]
 ```
+
+What a contact card holds is never private: names, titles,
+organizations, email addresses, phone numbers, postal addresses, birthdays,
+websites, social profiles, and related people as a card lists them. Such a
+fact goes in the front matter or in Who, where a record carries it, even
+when a private note also mentions it. A producer MUST NOT keep one only in
+the Private section.
+
+When it is unclear whether a fact is private, a producer SHOULD put it in
+the Private section. Nothing is lost, and the owner can move it out later.
+
+A private note stays when it is out of date. A program MUST NOT drop one
+for its age: an old note can still be useful context.
 
 A file MAY also contain:
 
@@ -850,6 +870,20 @@ A program that refreshes a file:
   NOT change `since` after.
 - MUST leave the file unchanged if it no longer recognizes the person, or
   if the fresh record has no `as_of` date or one earlier than the file's.
+
+#### Private notes in the summary and in Open
+
+A program that writes the summary lines or finds Open lines may know of
+interactions and outcomes that only the Private section records. It keeps
+the record true without letting the notes out:
+
+- A summary line that gives the date of the last contact MUST count the
+  interactions that only the Private section records, so the date a record
+  gives is the true one. The line MUST NOT carry anything else the private
+  notes say about them.
+- A program MUST NOT write an Open line for a promise whose outcome, kept
+  or dropped, the Private section records. The promise is not open, and a
+  record would show it as open.
 
 #### Person keys
 
@@ -1090,6 +1124,48 @@ whom(person, max_chars?, quotes?, purpose?) -> a WHOM.md record, as text
 
 ## 15. Versioning
 
-`whom: 0.1` identifies this version. While the version begins with `0.`,
-anything may change between versions. A consumer that meets a version it
-does not know SHOULD refuse the document and say which version it saw.
+`whom: 0.2` identifies this version. A consumer MUST accept `0.1` and
+`0.2` (section 3). While the version begins with `0.`, anything may change
+between versions. A consumer that meets a version it does not know SHOULD
+refuse the document and say which version it saw.
+
+### 15.1 Changes from 0.1
+
+Two requirements in [README.md](README.md) changed meaning:
+
+- **R21.** In 0.1: "WHEN a program refreshes a file, the program SHALL
+  leave unchanged every person key the file already holds." In 0.2: "WHEN
+  a program refreshes a file, the program SHALL change a person key only
+  with evidence dated later than that key's newest change entry." R26 to
+  R28 add the rest: the old value is logged, a value with no date only
+  fills a blank or adds an item, and a missing value removes nothing
+  (section 11.3).
+- **R22.** In 0.1: "IF the fresh value of a person key differs from the
+  file's, THEN the program SHALL report the difference in a History line
+  marked `unconfirmed`." In 0.2: "WHERE a person key is pinned, the program
+  SHALL leave the key unchanged and report a differing fresh value on a
+  Changed line marked unconfirmed." A `Changed:` line is now written only
+  for a pinned key, or for a change that cannot be logged (section 11.3,
+  rules 1 and 6).
+
+Also new in 0.2:
+
+- Three front-matter keys: `since`, `pinned` and `private` (section 3). A
+  record that holds one of them, or a labeled list item, says `0.2`.
+- Labels on the items of `emails`, `phones` and `handles`, as a contact
+  card has them: `dana@acme-robotics.example (work)`. The JSON view keeps
+  the plain values and adds `person.labels` (sections 3 and 12).
+- Change entries: the log records each change to a person key or to the
+  Private section, in one of five fixed sentences (section 5.2). There is
+  one log for interactions and changes.
+- One order for the log: by date, then by place in the file. A time never
+  orders (sections 5.2, 10 and 11.3). A size limit drops change entries
+  before interaction entries (section 10).
+- A curly double quotation mark counts as a double quote (section 9).
+- Only the groups of the form `[label YYYY-MM-DD]` that end a line are
+  source tags. Any other bracketed group is part of the text (section 4).
+- The value of a person key is always text (section 3).
+- What is private, and what is not: a contact card's facts never are, and
+  old private notes are kept (section 11.1). A record's last-contact date
+  counts private interactions, and a promise whose outcome is private is
+  not written as open (section 11.3).
