@@ -20,6 +20,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 READER = r'''
 import json, os, sys
+sys.stdout.reconfigure(encoding="utf-8")
+if sys.argv[1] == "usage":
+    print("usage: reader OPERATION FILE", file=sys.stderr)
+    sys.exit(2)
 mode, args = sys.argv[1], sys.argv[2:]
 path = [a for a in args if a.endswith(".whom.md")][0]
 with open(path, encoding="utf-8") as handle:
@@ -41,6 +45,8 @@ if args[0] == "json":
     elif mode == "float":
         view["count"] = 1.0
         print(json.dumps(view, indent=2))
+    elif mode == "byte-order-mark":
+        sys.stdout.write("\ufeff" + json.dumps(view, indent=2) + "\n")
     elif mode == "duplicate-key":
         print(json.dumps(view)[:-1] + ', "flag": false, "flag": true}')
     else:
@@ -302,6 +308,40 @@ class RunnerTest(unittest.TestCase):
         os.mkdir(os.path.join(self.kit, "reader"))  # a folder with the module's name, where the kit is run
         env = dict(os.environ, PYTHONPATH=self.kit)
         self.passes(self.kit_run(reader=shlex.join([sys.executable, "-m", "reader", "normal"]), env=env))
+
+    def test_json_that_starts_with_a_byte_order_mark_fails(self):
+        self.expect_by_hand()
+        done = self.kit_run(mode="byte-order-mark")
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[-1], "3 cases, %d checks, 3 failed" % CHECKS)
+        self.assertTrue(all(line.split(":")[0].endswith(" json") and "not valid JSON" in line for line in lines[:-1]), lines)
+        self.assertEqual(done.returncode, 1)
+
+    def test_write_refuses_a_reader_that_cannot_start(self):
+        self.expect_by_hand()
+        before = self.snapshot()
+        for reader in ("no-such-reader-anywhere", shlex.join([sys.executable, "no-such-file.py"]),
+                       shlex.join([sys.executable, os.path.join(self.kit, "reader.py"), "usage"])):
+            done = self.kit_run("--write", reader=reader)
+            self.assertNotEqual(done.returncode, 0, reader)
+            self.assertNotIn("wrote expected/ for 3", done.stdout)
+            self.assertEqual(self.snapshot(), before, reader)  # nothing was written over the expected outputs
+
+    def test_with_no_cases_the_kit_cannot_run(self):
+        shutil.rmtree(os.path.join(self.kit, "cases"))
+        done = self.kit_run()
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no cases", done.stderr)
+
+    def test_a_last_seen_file_with_no_fresh_record_is_reported(self):
+        self.expect_by_hand()
+        write(os.path.join(self.kit, "cases", "one", "last_seen.json"), "{}\n")
+        done = self.kit_run()
+        self.assertEqual(done.stdout.splitlines(), [
+            "one: last_seen.json is not used: the case has no fresh.whom.md",
+            "3 cases, %d checks, 1 failed" % (CHECKS + 1),
+        ])
+        self.assertEqual(done.returncode, 1)
 
 
 if __name__ == "__main__":

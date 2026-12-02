@@ -6,10 +6,12 @@
 
 Every operation runs on every case, in a temporary copy of the case folder as
 the working directory, with relative file names. Output is compared byte for
-byte, except json.out, which is compared by value. Each mismatch prints one line, then a
-summary: N cases, M checks, K failed. Exit status: 0 when everything matches,
-1 on any mismatch, 2 when the kit cannot run. With --write, the reader's output
-becomes the new expected/ folder of each case. See README.md next to this file.
+byte, except json.out, which is compared by value. Each mismatch prints one
+line, then a summary: N cases, M checks, K failed. Exit status: 0 when
+everything matches, 1 on any mismatch, 2 when the kit cannot run (no cases, a
+reader that cannot be started, a usage error). With --write, the reader's
+output becomes the new expected/ folder of each case. See README.md next to
+this file.
 """
 import argparse
 import json
@@ -154,8 +156,9 @@ def _no_key_twice(pairs):
 
 
 def load_json(data):
-    """Parse JSON. An object that names a key twice is an error: parsers disagree on which value it has."""
-    return json.loads(data, object_pairs_hook=_no_key_twice)
+    """Parse JSON from UTF-8 bytes. An object that names a key twice is an error: parsers disagree on which
+    value it has. So is a byte-order mark, and any encoding but UTF-8: json.loads would accept both from bytes."""
+    return json.loads(data.decode("utf-8"), object_pairs_hook=_no_key_twice)
 
 
 def json_difference(want, got):
@@ -204,6 +207,8 @@ def orphans(case, here, ops, codes):
              for old in sorted(found) if old.endswith(".out") and old[:-len(".out")] not in names]
     lines += ["%s: expected/exit.json has an exit code for %s, which is not an operation of this case" % (case, key)
               for key in sorted(codes) if key not in names]
+    if "merge" not in names and os.path.exists(os.path.join(here, "last_seen.json")):
+        lines.append("%s: last_seen.json is not used: the case has no fresh.whom.md" % case)
     return lines
 
 
@@ -251,6 +256,11 @@ def write(case, here, work, reader):
         if result is None:
             return "%s %s: timed out after %d seconds; nothing written for this case" % (case, name, TIMEOUT)
         results[name] = result
+    if all(code == 2 for _, code, _ in results.values()):
+        # A reader that was not found or does not know its arguments: its empty outputs are not expectations.
+        last = [err.strip().splitlines()[-1].decode("utf-8", "replace") for _, _, err in results.values() if err.strip()]
+        return "%s: the reader exited 2 on every operation; nothing written for this case%s" % (
+            case, "; stderr: " + last[-1] if last else "")
     expected = os.path.join(here, "expected")
     os.makedirs(expected, exist_ok=True)
     for old in os.listdir(expected):
@@ -284,7 +294,7 @@ def main(argv):
         cases = [options.case]
     if not cases:
         print("no cases in %s" % CASES, file=sys.stderr)
-        return 1
+        return 2
     total, lines = 0, []
     try:
         for case in cases:

@@ -72,7 +72,7 @@ What counts as a match:
   endings.
 - `json.out` is compared by value, so key order and spacing do not matter, and
   `1` equals `1.0`. Types do matter: `true` is not `1`. An object that names
-  one key twice does not match.
+  one key twice does not match. The JSON is UTF-8 with no byte-order mark.
 - The exit code must match `exit.json`.
 - Standard error is not checked.
 
@@ -80,9 +80,11 @@ The kit prints one line for each mismatch, naming the case and the operation,
 then a summary: `N cases, M checks, K failed`. A check is one operation on one
 case. An expected output that no operation checks, such as a `merge.out` in a
 case with no `fresh.whom.md` or a key in `exit.json` that names no operation,
-also counts as one failed check. The exit codes in `exit.json` are integers.
+also counts as one failed check, and so does a `last_seen.json` in a case with
+no `fresh.whom.md`. The exit codes in `exit.json` are integers.
 The kit exits 0 when everything matches, 1 when anything does not, and 2 when
-it cannot start your reader or cannot read the `--reader` command. To run a single case while you debug, add
+it cannot run: it cannot start your reader, cannot read the `--reader` command,
+or finds no cases. To run a single case while you debug, add
 `--case NAME`, where `NAME` is the case's folder name.
 
 To check the reference reader itself:
@@ -105,6 +107,10 @@ python3 conformance/run.py --reader "python3 whom.py"
 
 4. Read every file in the case's `expected/` folder by hand against `SPEC.md`
    before you commit it.
+
+`--write` writes nothing for a case when the reader exits 2 on every operation
+of it, which is what a reader that was not found or does not know its arguments
+does. Empty outputs from a broken command never become expectations.
 
 ## Where the expected outputs come from
 
