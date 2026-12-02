@@ -638,8 +638,9 @@ Any line of a document can carry words from someone other than the owner:
 quoted, or paraphrased in a promise or a log entry. All of it is untrusted
 input to any program or model that reads it.
 
-- `quotes: no`: the body contains no double-quoted text. A curly quotation
-  mark counts as a double quote. Evidence lines carry source tags only.
+- `quotes: no`: the body contains no double-quoted text. A curly double
+  quotation mark (“ or ”) counts as a double quote.
+  Evidence lines carry source tags only.
 - `quotes: yes`: the body may quote the person, in double quotes.
 
 A producer MUST be able to produce a record without quotes and SHOULD

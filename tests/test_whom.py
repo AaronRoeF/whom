@@ -457,6 +457,12 @@ class ReadingEdges(unittest.TestCase):
         text = swap(read("maya-torres.whom.md"), "[notes 2026-11-21]\n", "[draft] [notes 2026-11-21]\n")
         self.assertIn("[draft]", whom.to_json(text)["who"][-1]["text"])
 
+    def test_a_curly_quoted_theirs_line_gives_its_quote(self):
+        text = slurp(os.path.join(ROOT, "examples", "dana-okafor.whom.md"))
+        curly = swap(text, 'theirs: "Agreed. Gold it is."', "theirs: \u201cAgreed. Gold it is.\u201d")
+        gold = {m["id"]: m for m in whom.to_json(curly)["mutual"]}["M2"]
+        self.assertEqual(gold["theirs"]["quote"], "Agreed. Gold it is.")
+
     def test_an_unknown_record_may_say_so_in_words(self):
         text = slurp(os.path.join(ROOT, "examples", "unknown.whom.md"))
         self.assertIn("Nothing is known about this person.", text)  # precondition

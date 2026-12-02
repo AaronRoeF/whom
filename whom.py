@@ -48,7 +48,8 @@ TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
 OPEN = re.compile(r"^(O\d+) (I will|They will): (.+?)(?: \(([^()]*)\))?$")
 MUTUAL = re.compile(r"^(M\d+)(?: ([A-Za-z]+))? (%s): (.+)$" % DATE)
 DATED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
-QUOTE = re.compile(r'"([^"]*)"')
+QUOTE_MARKS = '"\u201c\u201d'  # a straight or a curly double quotation mark, defined once
+QUOTE = re.compile(r'["\u201c]([^"\u201c\u201d]*)["\u201d]')
 LABEL = re.compile(r"^([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}): (.+)$")
 UNCONFIRMED = re.compile(r"\s*\(unconfirmed\)$")
 LIST_LABEL = re.compile(r"^(.*\S) \(([a-z][a-z -]{0,19})\)$")  # `+1 555 0142 (mobile)`: a value and its label
@@ -170,7 +171,7 @@ def _split_sources(text):
 
 def _quoted(body):
     """True when the body holds quoted text: a straight or a curly double quotation mark."""
-    return any(mark in body for mark in '"\u201c\u201d')
+    return any(mark in body for mark in QUOTE_MARKS)
 
 
 def _same(text):
@@ -927,7 +928,7 @@ def merge(file, fresh):
         words = None if offered in (None, "", []) else _difference(key, value, offered)
         if words:
             # No double quote: the line must not turn a file without quotes into one with them.
-            changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (re.sub("[\"\u201c\u201d]", "'", words).rstrip("."), today))
+            changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (re.sub("[%s]" % QUOTE_MARKS, "'", words).rstrip("."), today))
 
     # --- Mutual: the owner's entries stay; a program may only add proposed ones.
     held = [entry for entry in (_read(first, read_mutual) for first, _ in _items(by_name.get("Mutual", []))) if entry]
