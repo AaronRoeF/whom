@@ -91,10 +91,8 @@ person. Any program can write or read the format.
   program owns and leaves yours byte for byte. The one exception is an Open
   line you marked `done` or `dropped`, which it files in History for you.
 - **Private stays private.** Notes you wouldn't want to share go under
-  `## Private`, which is never part of a record. You decide which of your
-  own tools may read it. Keep it light: a file full of sensitive facts
-  about people is a liability, and what's truly private is better kept
-  somewhere else or not written down.
+  `## Private`, as much as you know. It's never part of a record, and you
+  decide which of your own tools may read it.
 - **Small.** A record is what a program is handed. It's cut to a size the
   caller sets, so it fits in any prompt and leaves room for the task. The
   example below is about 1,400 characters.
@@ -443,11 +441,11 @@ here.
   log entry says what happened in a few words. A record with `quotes: no`
   carries no quoted text at all, and producers should default to it.
 - Health, finances, personal trouble, or anything else the person would be
-  surprised to see handed to a program. Family and interests belong in Who
-  when the person told you them freely. Anything sensitive goes under
-  `## Private`, and that section stays light too.
-- Judgments of character. "Prefers short emails" is useful. A verdict on the
-  person belongs under `## Private`, if anywhere.
+  surprised to see handed to a program, anywhere but `## Private`. Put it
+  there. Family and interests belong in Who when the person told you them
+  freely.
+- Judgments of character, outside `## Private`. "Prefers short emails" is
+  useful in Who. A verdict on the person goes under `## Private`.
 
 **Where a file and a record go**
 

@@ -813,10 +813,6 @@ The heading is written exactly `## Private`. A program still withholds the
 notes when it is not: under any other heading they are a section of the
 owner's (section 2), and the name is read in any capitals (section 3).
 
-An owner SHOULD keep it light. A file of sensitive facts about people is a
-liability if it leaks. What is truly private is better kept elsewhere, or
-not written down.
-
 ```
 ## Private
 - Under pressure to show results by Q2. [call 2026-11-20]
