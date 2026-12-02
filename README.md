@@ -539,6 +539,19 @@ python3 tests/mutants.py                                           # prove each 
 python3 conformance/run.py --reader "python3 whom.py"              # the conformance kit: check any reader
 ```
 
+There is a second reader, `ts/whom.ts`, in TypeScript. Node 24 or later runs it
+as it is, with no build step and no package to install. It implements `lint`,
+`json`, `serve`, `trim` and `match`. It does not implement `merge`, which stays
+with `whom.py`. The conformance kit runs against any reader, and a reader that
+only reads leaves `merge` out with `--ops`:
+
+```sh
+python3 conformance/run.py --reader "node ts/whom.ts" --ops lint,lint-file,serve,json,trim-900,trim-400
+```
+
+See [ts/README.md](ts/README.md) for the TypeScript reader and
+[conformance/README.md](conformance/README.md) for the kit.
+
 ## Related work
 
 - **FOAF** (Friend of a Friend, 2000), where this started. A FOAF file

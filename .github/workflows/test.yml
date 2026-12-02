@@ -36,3 +36,21 @@ jobs:
               *) python3 whom.py lint "$f" ;;
             esac
           done
+  typescript-reader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the type checker
+        run: npm ci
+        working-directory: ts
+      - name: The TypeScript reader type-checks
+        run: npm run check
+        working-directory: ts
+      - name: The TypeScript reader passes the conformance kit
+        run: python3 conformance/run.py --reader "node ts/whom.ts" --ops lint,lint-file,serve,json,trim-900,trim-400

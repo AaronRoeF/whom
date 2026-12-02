@@ -20,6 +20,17 @@ node ts/whom.ts trim FILE --max-chars N   print the record cut to fit N characte
 node ts/whom.ts match "STATEMENT" DATE    print a Mutual entry's match code
 ```
 
+For example, from the repository root:
+
+```
+node ts/whom.ts lint examples/maya-torres.whom.md
+node ts/whom.ts lint --file examples/dana-okafor.file.whom.md
+node ts/whom.ts json examples/maya-torres.whom.md
+node ts/whom.ts serve examples/dana-okafor.file.whom.md
+node ts/whom.ts trim examples/dana-okafor.whom.md --max-chars 900
+node ts/whom.ts match "STATEMENT" 2026-01-01
+```
+
 Each command prints on standard output what `whom.py` prints for it, byte for
 byte, and exits with the same code. The problems `lint` reports are those of
 `whom.py` word for word, so one of them names `whom.py serve` even when
@@ -37,7 +48,12 @@ name (`to_json` there is `toJson` here).
 
 ## Checking it
 
-Run the conformance kit against it, from the repository root:
+Run the conformance kit against it, from the repository root. The six operations
+below are the ones a reader that only reads implements: `lint`, `lint-file`
+(`lint --file`), `serve`, `json`, and `trim` at two sizes, 900 and 400
+characters. `merge` is the seventh operation and is not covered here. Left out
+with `--ops`, it shows in the summary as skipped checks, and the kit exits 0
+when nothing that ran failed.
 
 ```
 python3 conformance/run.py --reader "node ts/whom.ts" --ops lint,lint-file,serve,json,trim-900,trim-400
