@@ -1,2 +1,1 @@
 input.whom.md: 1 problem(s)
-  - `## Private` is not one of Who, History, Open, Mutual. Private sections belong in the file and are removed before a record is handed to a program (`whom.py serve`)

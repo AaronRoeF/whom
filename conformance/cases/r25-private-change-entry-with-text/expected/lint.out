@@ -1,9 +1,1 @@
 input.whom.md: 8 problem(s)
-  - a record for a known person holds no text outside its sections
-  - `## Private` is not one of Who, History, Open, Mutual. Private sections belong in the file and are removed before a record is handed to a program (`whom.py serve`)
-  - `## Prep` is not one of Who, History, Open, Mutual. Private sections belong in the file and are removed before a record is handed to a program (`whom.py serve`)
-  - `## Ideas` is not one of Who, History, Open, Mutual. Private sections belong in the file and are removed before a record is handed to a program (`whom.py serve`)
-  - front matter: `relationship` is not a key the format defines. The owner's own keys stay in the file
-  - front matter: `met` is not a key the format defines. The owner's own keys stay in the file
-  - front matter: `tags` is not a key the format defines. The owner's own keys stay in the file
-  - History line 1: an entry for a change to the private notes reads `Changed private notes.`, has one-word source labels and holds nothing else

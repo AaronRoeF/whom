@@ -1162,6 +1162,13 @@ whom(person, max_chars?, quotes?, purpose?) -> a WHOM.md record, as text
 
 - A record conforms if `whom.py lint` reports no problems.
 - A file conforms if `whom.py lint --file` reports no problems.
+- A reader written in another language shows that it agrees with
+  `whom.py` by passing the conformance kit
+  ([conformance/README.md](conformance/README.md)). The kit compares what
+  a reader writes for `serve`, `trim`, `merge` and the JSON view. For
+  `lint` it compares the exit status and the count of problems, on the
+  first line of the output. The wording of a problem is informative, not
+  normative: a reader words its problems as it likes.
 - A producer conforms if every record it serves conforms, including under
   any size limit and for unknown and ambiguous answers, and if it follows
   section 11 when it refreshes a file.

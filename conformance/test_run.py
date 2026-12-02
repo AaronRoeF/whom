@@ -55,6 +55,10 @@ if args[0] == "json":
         print(json.dumps(view, indent=2))
     sys.exit(0)
 out = " ".join(args) + "\n" + text
+if args[0] == "lint" and mode == "other-words":  # the same verdict, each problem worded another way
+    out = " ".join(args) + "\n" + text.upper() + "  - one more line of detail\n"
+if args[0] == "lint" and mode == "other-verdict":
+    out = " ".join(args) + ": 2 problem(s)\n" + text
 if args[0] == "serve" and mode == "one-byte-off":
     out = out.replace("Dana", "Dina", 1)
 if args[0] == "serve" and mode == "no-final-newline":
@@ -76,8 +80,8 @@ def expected(text, fresh, last_seen):
     """What the fake reader prints for each operation, written out by hand."""
     lint_exit = 1 if "problem" in text else 0
     out = {
-        "lint.out": "lint input.whom.md\n" + text,
-        "lint-file.out": "lint --file input.whom.md\n" + text,
+        "lint.out": "lint input.whom.md\n",  # the first line only: the kit keeps no reader's messages
+        "lint-file.out": "lint --file input.whom.md\n",
         "serve.out": "serve input.whom.md\n" + text,
         "json.out": json.dumps({"args": ["json", "input.whom.md"], "text": text, "flag": True, "count": 1},
                                indent=2) + "\n",
@@ -162,6 +166,23 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("Dana", lines[0])
         self.assertIn("Dina", lines[0])
         self.assertEqual(done.returncode, 1)
+
+    def test_lint_is_compared_by_its_first_line_and_not_by_its_messages(self):
+        self.expect_by_hand()
+        self.passes(self.kit_run(mode="other-words"))
+        done = self.kit_run(mode="other-verdict")
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[-1], "3 cases, %d checks, 6 failed" % CHECKS)
+        self.assertEqual(sorted({line.split(":")[0].split()[1] for line in lines[:-1]}), ["lint", "lint-file"])
+        self.assertEqual(done.returncode, 1)
+
+    def test_write_keeps_the_first_line_of_lint_and_none_of_its_messages(self):
+        self.assertEqual(self.kit_run("--write").returncode, 0)
+        for name in ("lint.out", "lint-file.out"):
+            with open(os.path.join(self.kit, "cases", "one", "expected", name), encoding="utf-8") as handle:
+                self.assertEqual(handle.read(), name[:-len(".out")].replace("-", " --") + " input.whom.md\n")
+        self.passes(self.kit_run())
+        self.passes(self.kit_run(mode="other-words"))
 
     def test_json_with_another_key_order_and_spacing_passes(self):
         self.expect_by_hand()

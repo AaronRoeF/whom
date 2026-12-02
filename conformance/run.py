@@ -6,7 +6,10 @@
 
 Every operation runs on every case, in a temporary copy of the case folder as
 the working directory, with relative file names. Output is compared byte for
-byte, except json.out, which is compared by value. Each mismatch prints one
+byte, with two exceptions: json.out is compared by value, and lint.out and
+lint-file.out by their first line only (`input.whom.md: ok` or
+`input.whom.md: N problem(s)`), since the wording of a problem is each
+reader's own. Each mismatch prints one
 line, then a summary: N cases, M checks, K failed. Exit status: 0 when
 everything matches, 1 on any mismatch, 2 when the kit cannot run (no cases, a
 reader that cannot be started, a usage error). With --write, the reader's
@@ -24,6 +27,7 @@ import tempfile
 
 CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases")
 TIMEOUT = 60  # seconds for one operation
+VERDICT = ("lint", "lint-file")  # compared by exit code and first line: the messages are not part of the format
 
 # Each operation: its name, which is also its file in expected/, and the arguments the reader gets.
 OPERATIONS = [
@@ -161,6 +165,16 @@ def load_json(data):
     return json.loads(data.decode("utf-8"), object_pairs_hook=_no_key_twice)
 
 
+def first_line(data):
+    """The first line of an output, with its line ending. All of it when there is no line ending."""
+    return data[:data.find(b"\n") + 1] or data
+
+
+def verdict_difference(want, got):
+    """Compare what lint says of a document, and not how it words each problem: the first line only."""
+    return text_difference(first_line(want), first_line(got))
+
+
 def json_difference(want, got):
     """Compare by value. If the expected output is not JSON (an operation that failed), compare bytes."""
     try:
@@ -190,7 +204,7 @@ def compare(name, result, want, want_code):
     problems = []
     if code != want_code:
         problems.append("exit code %d, expected %s" % (code, json.dumps(want_code)))
-    found = (json_difference if name == "json" else text_difference)(want, got)
+    found = (json_difference if name == "json" else verdict_difference if name in VERDICT else text_difference)(want, got)
     if found:
         problems.append(found)
     if problems and err.strip():
@@ -276,7 +290,7 @@ def store(here, results):
             os.remove(os.path.join(expected, old))
     for name, (got, _, _) in results.items():
         with open(os.path.join(expected, name + ".out"), "wb") as handle:
-            handle.write(got)
+            handle.write(first_line(got) if name in VERDICT else got)  # no reader's wording becomes an expectation
     with open(os.path.join(expected, "exit.json"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps({name: code for name, (_, code, _) in results.items()}, indent=2) + "\n")
 
