@@ -1883,5 +1883,20 @@ class Changes(unittest.TestCase):
         self.assertEqual(whom.lint(two), [])  # one-word source labels, however many, hold no notes
 
 
+class ConformanceKit(unittest.TestCase):
+    """The kit's cases stay in step with the examples. tests/test_requirements.py (R30) runs the kit itself."""
+
+    def test_every_example_is_a_case_with_the_same_bytes(self):
+        cases = os.path.join(ROOT, "conformance", "cases")
+        names = sorted(n for n in os.listdir(os.path.join(ROOT, "examples")) if n.endswith(".whom.md"))
+        self.assertGreaterEqual(len(names), 10)
+        for name in names:
+            case = os.path.join(cases, "example-" + name[:-len(".whom.md")], "input.whom.md")
+            with open(os.path.join(ROOT, "examples", name), "rb") as one, open(case, "rb") as two:
+                self.assertEqual(one.read(), two.read(), name)
+        made = sorted(c for c in os.listdir(cases) if c.startswith("example-"))
+        self.assertEqual(made, sorted("example-" + n[:-len(".whom.md")] for n in names))  # and no case for an example that is gone
+
+
 if __name__ == "__main__":
     unittest.main()

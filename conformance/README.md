@@ -34,6 +34,17 @@ Your reader needs the same command line as `whom.py`: the operation, then the
 file names and options in the order above. Run `python3 whom.py` with no
 arguments to see it.
 
+## The cases
+
+- `example-*`: every file in `examples/`, byte for byte.
+- `r21-*` to `r29-*`: one or two cases for each of the requirements R21 to R29
+  in the main README, the rules for a refresh, private notes, labeled addresses
+  and trimming the log.
+- `focus-*`: inputs that are easy to get wrong. The owner deletes a person key
+  by hand; evidence dated the same day as the key's newest change; two change
+  entries for one key on one date; a 0.1 file refreshed with a 0.2 record; an
+  address with parentheses that are not a label.
+
 ## Running the kit against your reader
 
 From the repository root:

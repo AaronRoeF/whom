@@ -1,0 +1,158 @@
+{
+  "whom": "0.2",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "no",
+  "person": {
+    "name": "Maya Torres",
+    "emails": [
+      "maya@fernlight.example"
+    ],
+    "phones": [
+      "+1 555 0187"
+    ],
+    "org": "Fernlight",
+    "title": "CEO"
+  },
+  "fresh_until": "2026-12-05",
+  "who": [
+    {
+      "label": "Family",
+      "text": "Partner Dev; twin boys, born in 2024.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2024-05-20"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "We talk every few weeks, mostly by text.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-10",
+      "time": null,
+      "text": "Fernlight board meeting.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-25",
+      "time": null,
+      "text": "Changed title from Founder to CEO.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "contacts",
+          "date": "2026-11-25"
+        }
+      ],
+      "change": {
+        "key": "title",
+        "kind": "changed",
+        "old": "Founder",
+        "new": "CEO"
+      }
+    },
+    {
+      "label": null,
+      "date": "2026-11-21",
+      "time": null,
+      "text": "Call about pricing for clinic chains.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-21"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Introduce Maya to two angel investors who back health software.",
+      "state": "open",
+      "confirmed": true,
+      "due": "2026-12-05",
+      "from": null,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Send a short blurb I can forward with the intros.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-21"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-21",
+      "statement": "A monthly call until her seed round closes.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-21"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-21"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "403ace039e9e2a25"
+    }
+  ]
+}

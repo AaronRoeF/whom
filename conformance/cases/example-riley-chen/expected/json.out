@@ -1,0 +1,160 @@
+{
+  "whom": "0.1",
+  "owner": "Dana Okafor",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "yes",
+  "person": {
+    "name": "Riley Chen",
+    "emails": [
+      "riley@summit-events.example"
+    ],
+    "org": "Summit Events",
+    "title": "Sponsorship Lead"
+  },
+  "who": [
+    {
+      "label": "Role",
+      "text": "Sells sponsorships for the 2027 summit; my contact there.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "crm",
+          "date": "2026-11-18"
+        }
+      ]
+    },
+    {
+      "label": "Met",
+      "text": "Introduced by Sam Rivera at the fall meetup in 2024.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2024-10-12"
+        }
+      ]
+    },
+    {
+      "label": "Working with",
+      "text": "Follows up fast; sends long emails, so I ask for calls.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2026-03-04"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "First contact 2024-10-12, by email.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2024-10-12"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-11-20, a 30-minute call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-03",
+      "time": "10:00",
+      "text": "Contract review call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-28"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Return the signed order form.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": "M1",
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Send the sponsor deck and the gold-tier terms.",
+      "state": "open",
+      "confirmed": true,
+      "due": "2026-11-30",
+      "from": "M1",
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-16"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "Acme takes the gold sponsorship for 2027 at $40,000.",
+      "why": "The keynote slot only comes with gold, and finance raised our events budget in November.",
+      "instead_of": [
+        "staying at silver",
+        "skipping the summit this year"
+      ],
+      "mine": {
+        "text": "\"Agreed. Gold it is.\"",
+        "quote": "Agreed. Gold it is.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "\"Confirming gold at 40k for 2027.\"",
+        "quote": "Confirming gold at 40k for 2027.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "58b7c20d01c4d190"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "whom": "0.1",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "no",
+  "person": {
+    "name": "Omar Haddad",
+    "emails": [
+      "omar@harborclinics.example"
+    ],
+    "org": "Harbor Clinics",
+    "title": "Chief Operating Officer"
+  },
+  "fresh_until": "2026-12-26",
+  "who": [
+    {
+      "label": "Role",
+      "text": "Runs operations for Harbor Clinics, a group of twelve clinics.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-02-11"
+        }
+      ]
+    },
+    {
+      "label": "Met",
+      "text": "At a health-tech dinner in 2025.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-02-11"
+        }
+      ]
+    },
+    {
+      "label": "Related",
+      "text": "I introduced him to [Maya Torres](maya-torres.whom.md); Harbor is now piloting Fernlight.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-10-14"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-10-14, by email.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-10-14"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-09-30",
+      "time": null,
+      "text": "Email. Introduced Omar to Maya Torres and Fernlight.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-09-30"
+        }
+      ]
+    }
+  ],
+  "open": [],
+  "mutual": []
+}

@@ -11,6 +11,8 @@ requirement's test to fail.
 import json
 import os
 import re
+import shlex
+import subprocess
 import sys
 import unittest
 
@@ -390,6 +392,20 @@ class Requirements(unittest.TestCase):
         cut = whom.trim(text, len(served) - 1)
         self.assertNotIn("Changed title", cut)
         self.assertIn("Call about pricing for clinic chains", cut)
+
+    def test_r30_the_kit_has_every_output_for_every_case_and_the_reader_passes_it(self):
+        kit = os.path.join(ROOT, "conformance")
+        cases = sorted(d for d in os.listdir(os.path.join(kit, "cases")) if not d.startswith("."))
+        self.assertGreaterEqual(len(cases), 20)
+        for case in cases:
+            here = os.path.join(kit, "cases", case)
+            need = {"lint.out", "lint-file.out", "serve.out", "json.out", "trim-900.out", "trim-400.out", "exit.json"}
+            if os.path.exists(os.path.join(here, "fresh.whom.md")):
+                need.add("merge.out")
+            self.assertLessEqual(need, set(os.listdir(os.path.join(here, "expected"))), case)
+        reader = shlex.join([sys.executable, os.path.join(ROOT, "whom.py")])
+        done = subprocess.run([sys.executable, os.path.join(kit, "run.py"), "--reader", reader], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout[-500:])
 
 
 # ---------------------------------------------------------------- README and tests stay in step

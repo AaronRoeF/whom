@@ -413,6 +413,10 @@ requirement to prove each test can fail. The full format is in
 - **R28.** IF the fresh record has no value for a person key the file holds, THEN the program SHALL leave that key unchanged.
 - **R29.** WHILE a record is over its size limit, the program SHALL drop change entries before interaction entries.
 
+**Other readers**
+
+- **R30.** The conformance kit SHALL give the expected output of every reader operation for every sample file.
+
 ## What a file should hold
 
 A WHOM.md file is your private notes about another person. They didn't write
@@ -527,6 +531,7 @@ python3 whom.py merge file.whom.md fresh.whom.md                   # refresh a f
 python3 whom.py merge file.whom.md fresh.whom.md --last-seen seen.json  # ... and log the owner's edits
 python3 -m unittest discover -s tests                              # the tests
 python3 tests/mutants.py                                           # prove each requirement's test can fail
+python3 conformance/run.py --reader "python3 whom.py"              # the conformance kit: check any reader
 ```
 
 ## Related work

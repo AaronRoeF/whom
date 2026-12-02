@@ -1,0 +1,127 @@
+{
+  "whom": "0.1",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "no",
+  "person": {
+    "name": "Dana Okafor",
+    "emails": [
+      "dana@acme-robotics.example",
+      "dana.okafor@mail.example"
+    ],
+    "phones": [
+      "+1 555 0100"
+    ],
+    "org": "Acme Robotics",
+    "title": "Head of Partnerships"
+  },
+  "max_chars": 900,
+  "who": [
+    {
+      "label": "Role",
+      "text": "Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "crm",
+          "date": "2026-11-20"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": "Next",
+      "date": null,
+      "time": null,
+      "text": "Send the deck before the 3 December call.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "suggested",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-03",
+      "time": "10:00",
+      "text": "Contract review call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-28"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Send the sponsor deck and the gold-tier terms.",
+      "state": "open",
+      "confirmed": true,
+      "due": "2026-11-30",
+      "from": "M2",
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-16"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Return the signed order form.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": "M2",
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M2",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "Acme takes the gold sponsorship for 2027 at $40,000.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": "M1",
+      "superseded_by": null,
+      "match": "58b7c20d01c4d190"
+    }
+  ]
+}

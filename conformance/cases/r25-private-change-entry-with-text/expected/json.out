@@ -1,0 +1,212 @@
+{
+  "whom": "0.2",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "yes",
+  "person": {
+    "name": "Dana Okafor",
+    "emails": [
+      "dana@acme-robotics.example",
+      "dana.okafor@mail.example"
+    ],
+    "org": "Acme Robotics",
+    "title": "Head of Partnerships"
+  },
+  "fresh_until": "2026-12-05",
+  "private": true,
+  "who": [
+    {
+      "label": "Role",
+      "text": "Runs sponsorships for Acme Robotics; our sponsor contact for the 2027 summit.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "crm",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": "Met",
+      "text": "[Sam Rivera](sam-rivera.whom.md) introduced us at the fall meetup in 2024.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2024-10-12"
+        }
+      ]
+    },
+    {
+      "label": "Interests",
+      "text": "Trail running. Restores old motorbikes.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-06-08"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": "2026-11-27",
+      "time": null,
+      "text": "Changed private notes: under pressure to show results.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "owner",
+          "date": "2026-11-27"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-11-20, a 30-minute call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": "Next",
+      "date": null,
+      "time": null,
+      "text": "Send the deck before the 3 December call.",
+      "confirmed": false,
+      "sources": [
+        {
+          "label": "suggested",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": "Kept",
+      "date": null,
+      "time": null,
+      "text": "Send Dana the 2026 attendance figures.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-10-21"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-03",
+      "time": "10:00",
+      "text": "Contract review call.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "calendar",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-20",
+      "time": null,
+      "text": "Call. Dana raised the program committee; I said I would think about it.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-17",
+      "time": null,
+      "text": "Email. Dana agreed to the gold sponsorship.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Send the sponsor deck and the gold-tier terms.",
+      "state": "open",
+      "confirmed": true,
+      "due": "2026-11-30",
+      "from": "M1",
+      "sources": [
+        {
+          "label": "meeting-notes",
+          "date": "2026-11-16"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Return the signed order form.",
+      "state": "open",
+      "confirmed": false,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-17"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "Acme takes the gold sponsorship for 2027 at $40,000.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "\"Confirming gold at 40k for 2027.\"",
+        "quote": "Confirming gold at 40k for 2027.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "\"Agreed. Gold it is.\"",
+        "quote": "Agreed. Gold it is.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "58b7c20d01c4d190"
+    }
+  ]
+}

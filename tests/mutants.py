@@ -78,6 +78,8 @@ MUTANTS = {
          '        return "", entries'),
     29: ('log = [(read_change(entry) is None, entry["date"]',
          'log = [(True, entry["date"]'),
+    30: ('lines = ["---"] + [_meta_line(k, v) for k, v in record["meta"].items()] + ["---", "", "# %s" % record["title"]]',
+         'lines = ["---"] + [_meta_line(k, v) for k, v in record["meta"].items()] + ["---", "# %s" % record["title"]]'),
 }
 
 
@@ -103,7 +105,7 @@ def main():
             problems.append("R%d: the text to break was found %d times in whom.py, expected once" % (number, source.count(old)))
             continue
         with tempfile.TemporaryDirectory() as directory:
-            for name in ("examples", "tests"):
+            for name in ("examples", "tests", "conformance"):
                 shutil.copytree(os.path.join(ROOT, name), os.path.join(directory, name),
                                 ignore=shutil.ignore_patterns("__pycache__"))
             shutil.copy(os.path.join(ROOT, "README.md"), directory)

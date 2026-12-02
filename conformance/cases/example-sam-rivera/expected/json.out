@@ -1,0 +1,299 @@
+{
+  "whom": "0.1",
+  "owner": "Riley Chen",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "no",
+  "person": {
+    "name": "Sam Rivera",
+    "emails": [
+      "sam.rivera@mail.example"
+    ],
+    "phones": [
+      "+1 555 0142"
+    ],
+    "handles": [
+      "@samrivera"
+    ]
+  },
+  "who": [
+    {
+      "label": "Relationship",
+      "text": "Close friend since university; we shared a flat for two years.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2019-06-01"
+        }
+      ]
+    },
+    {
+      "label": "Related",
+      "text": "Introduced me to [Dana Okafor](dana-okafor.whom.md) and to half the people I now work with.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2024-10-12"
+        }
+      ]
+    },
+    {
+      "label": "Prefers",
+      "text": "Texts, never emails. Calls on Sundays.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-01-05"
+        }
+      ]
+    },
+    {
+      "label": "Family",
+      "text": "Partner Alex; a daughter, Noor, born in 2023.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2023-04-02"
+        }
+      ]
+    },
+    {
+      "label": "Interests",
+      "text": "Sea swimming. Follows the Tour de France every July.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2025-07-06"
+        }
+      ]
+    },
+    {
+      "label": "Topics",
+      "text": "Whether to leave consulting; the coast path.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-23"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "First message on record 2017-09-03.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2017-09-03"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Last contact 2026-11-23, by text.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-23"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "We talk most weeks; I start slightly fewer than half the conversations.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-11-28"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": null,
+      "time": null,
+      "text": "Longest gap was six weeks in spring 2026, while Sam was moving.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-05-12"
+        }
+      ]
+    },
+    {
+      "label": "Kept",
+      "date": null,
+      "time": null,
+      "text": "Be a reference for Sam's flat application.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-04-02"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-12-14",
+      "time": null,
+      "text": "Sam's birthday.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "contacts",
+          "date": "2026-11-28"
+        }
+      ]
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Return the tent and both sleeping mats.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-09-14"
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "by": "them",
+      "text": "Send the photos from the lake trip.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2026-09-15"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "done",
+      "date": "2026-08-02",
+      "statement": "We split the cost of the lake cabin evenly.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-08-02"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-08-02"
+          }
+        ]
+      },
+      "done": {
+        "text": "Sam paid his half.",
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-09-20"
+          }
+        ]
+      },
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "2de004cbb524a7e0"
+    },
+    {
+      "id": "M2",
+      "status": "agreed",
+      "date": "2026-11-23",
+      "statement": "We walk the coast path together over the first weekend of May 2027.",
+      "why": "It is the only weekend before summer when neither of us is travelling.",
+      "instead_of": [
+        "a week in the mountains in June",
+        "putting it off another year"
+      ],
+      "mine": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-23"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-23"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "df585e34885ff014"
+    },
+    {
+      "id": "M3",
+      "status": "proposed",
+      "date": "2026-11-23",
+      "statement": "Sam books the ferry; I book the two nights in between.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "",
+        "quote": null,
+        "sources": [
+          {
+            "label": "texts",
+            "date": "2026-11-23"
+          }
+        ]
+      },
+      "theirs": null,
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "d7c652f59cac21f7"
+    }
+  ]
+}
