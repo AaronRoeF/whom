@@ -2,6 +2,7 @@
 import contextlib
 import glob
 import io
+import json
 import os
 import re
 import sys
@@ -1881,6 +1882,38 @@ class Changes(unittest.TestCase):
         two = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
                    "- 2026-11-27: Changed private notes. [owner 2026-11-27] [notes-app 2026-11-27]\n")
         self.assertEqual(whom.lint(two), [])  # one-word source labels, however many, hold no notes
+
+    def test_a_private_change_entry_with_text_never_reaches_a_record(self):
+        good = "- 2026-11-27: Changed private notes. [owner 2026-11-27]\n"
+        for leak, words in (
+                ("- 2026-11-27: Changed private notes: under pressure to show results. [owner 2026-11-27]\n", "under pressure"),
+                ("- 2026-11-27: changed  Private notes about the round slipping. [owner 2026-11-27]\n", "slipping"),
+                ("- 2026-11-27: Changed private notes. [she is under pressure 2026-11-27]\n", "under pressure"),
+                ("- 2026-11-27: Changed private notes. [owner 2026-11-27]\n  - Her manager is leaving.\n", "manager is leaving")):
+            file = swap(FILE, "## History\n", "## History\n" + good + leak)
+            self.assertTrue(any("private notes" in p for p in whom.lint(file, file=True)), leak)  # precondition
+            self.assertIn(words, file.split("## Private")[0])  # precondition: the words are outside Private
+            record = whom.serve(file)
+            self.assertNotIn(words, record, leak)
+            self.assertIn(good, record)  # the entry that says nothing stays
+            self.assertEqual(whom.lint(record), [], leak)
+            self.assertEqual(record, whom.serve(swap(file, leak, "")), leak)  # the one line goes and nothing else
+            for limit in (900, 400):
+                self.assertNotIn(words, whom.trim(file, limit), leak)
+            self.assertNotIn(words, json.dumps(whom.to_json(file)), leak)
+            self.assertEqual(whom.to_json(file), whom.to_json(record), leak)
+            # The file keeps the owner's line: a refresh does not delete it, and lint still reports it there.
+            fresh = swap(read("dana-okafor.whom.md"), "as_of: 2026-11-28", "as_of: 2026-12-05")
+            merged = whom.merge(file, fresh)
+            self.assertIn(leak, merged, leak)
+            self.assertTrue(any("private notes" in p for p in whom.lint(merged, file=True)), leak)
+        # A History section that held nothing else is left out of the record.
+        only = "- 2026-11-27: Changed private notes: the round is slipping. [owner 2026-11-27]\n"
+        maya = read("maya-torres.whom.md")
+        history = maya.split("## History\n")[1].split("\n## ")[0]
+        record = whom.serve(swap(maya, history, only))
+        self.assertNotIn("## History", record)
+        self.assertEqual(whom.lint(record), [])
 
 
 class ConformanceKit(unittest.TestCase):

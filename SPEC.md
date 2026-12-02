@@ -792,6 +792,11 @@ is not exactly that entry: it holds anything besides the sentence and its
 source tags, has a line under it, or has a source label of more than one
 word.
 
+A program that makes a record from a file MUST leave every such entry out
+of the record, with any line under it, whether or not the file was checked
+first. The file keeps the entry: it is the owner's line, and
+`whom.py lint --file` goes on reporting it there.
+
 ### 11.2 Whose content is whose
 
 | Content | Whose | On refresh |

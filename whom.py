@@ -442,6 +442,31 @@ def _private(text, meta):
         line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines)
 
 
+def _private_leak(item):
+    """Whether a History item tries to be a private change entry and is not exactly one (SPEC section 11.1).
+
+    It is dated, begins with the words `changed private notes` in any capitals
+    and spacing, and holds something besides the sentence and one-word source
+    labels: more text, a line under it, or a label of several words. Any of
+    those may carry what the private notes say, so lint reports the item and
+    no record holds it (`_without_leaks`).
+    """
+    entry = read_entry(item)
+    return bool(entry["date"] and PRIVATE_ENTRY.match(entry["text"]) and (
+        entry["text"] != PRIVATE_CHANGE + "." or item["sub"]
+        or any(len(source["label"].split()) != 1 for source in entry["sources"])))
+
+
+def _without_leaks(record):
+    """Drop from a parsed document every History item `_private_leak` finds. A section left empty goes too."""
+    history = record["sections"].get("History")
+    if history:
+        record["sections"]["History"] = [item for item in history if not _private_leak(item)]
+        if not record["sections"]["History"]:
+            del record["sections"]["History"]
+    return record
+
+
 def _new_in_0_2(meta, private):
     """What a record holds that a 0.1 record may not (SPEC section 3). An empty list when there is nothing.
 
@@ -540,9 +565,7 @@ def lint(text, file=False):
     for n, item in enumerate(record["sections"].get("History", []), 1):
         entry = read_entry(item)
         # A change to the Private section is logged as that sentence alone: nothing of the notes goes with it.
-        if entry["date"] and PRIVATE_ENTRY.match(entry["text"]) and (
-                entry["text"] != PRIVATE_CHANGE + "." or item["sub"]
-                or any(len(source["label"].split()) != 1 for source in entry["sources"])):
+        if _private_leak(item):
             say("History line %d: an entry for a change to the private notes reads `%s.`, has one-word source "
                 "labels and holds nothing else" % (n, PRIVATE_CHANGE))
         if read_change(entry) and meta.get("as_of") and entry["date"] > str(meta["as_of"]):
@@ -626,9 +649,9 @@ def lint(text, file=False):
 
 def to_json(text):
     """The JSON view of a record. Holds everything the format defines, and nothing private."""
-    record = parse(text)
+    record = _without_leaks(parse(text))  # the view of a file is the view of the record made from it
     meta, sections = record["meta"], record["sections"]
-    private = _private(text, meta)  # the view of a file is the view of the record made from it
+    private = _private(text, meta)
     out = {
         "whom": str(_record_version(meta.get("whom"), meta, private)),
         "owner": meta.get("owner"),
@@ -728,10 +751,13 @@ def serve(text):
     sections, their own front-matter keys, and any loose text outside list
     items are left behind. When the Private section holds anything, or the
     text already says `private: yes`, the record says `private: yes`, so a
-    consumer knows it is partial. It keeps the document's version, unless it
-    holds something a 0.1 record may not; then it says 0.2 (`_record_version`).
+    consumer knows it is partial. A History entry that tries to log a change to
+    the private notes and holds more than the bare sentence is left behind too
+    (`_private_leak`): the file keeps it and lint reports it there. It keeps
+    the document's version, unless it holds something a 0.1 record may not;
+    then it says 0.2 (`_record_version`).
     """
-    record = parse(text)
+    record = _without_leaks(parse(text))
     private = _private(text, record["meta"])
     record["meta"] = {k: v for k, v in record["meta"].items() if k in DEFINED_KEYS}
     record["meta"].pop("private", None)  # written last, and only as `yes`
