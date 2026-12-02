@@ -357,7 +357,8 @@ bound to one test of the same number in
 [`tests/test_requirements.py`](tests/test_requirements.py). That file also
 fails if a requirement below is not in EARS form or has no test, and
 [`tests/mutants.py`](tests/mutants.py) breaks the reader once per
-requirement to prove each test can fail. The full format is in
+requirement to prove each test can fail, and that the
+[conformance kit](conformance/README.md) fails each broken reader too. The full format is in
 [SPEC.md](SPEC.md).
 
 **Records**

@@ -6,8 +6,15 @@ For every requirement in README.md this script makes one small break in a
 copy of whom.py (the guard removed, the order swapped) and runs the test of
 the same number against the broken copy. The test must fail. A test that
 still passes is not checking its requirement, and this script exits 1.
+
+It also runs the conformance kit (conformance/run.py) against each broken
+copy. The kit must fail too: it is how another reader proves it agrees with
+this one, so a break in any requirement that the kit passes is a hole in the
+kit. The fix for one is a new case (conformance/tools/make_cases.py).
 """
+import concurrent.futures
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -91,6 +98,42 @@ def run(directory, test):
     return done.returncode == 0
 
 
+def kit(directory):
+    """Run the conformance kit against the whom.py in `directory`. Return (it passed, its summary line)."""
+    done = subprocess.run([sys.executable, "-B", os.path.join("conformance", "run.py"), "--reader",
+                           shlex.join([sys.executable, "-B", "whom.py"])], cwd=directory, capture_output=True, text=True)
+    return done.returncode == 0, (done.stdout.strip().splitlines() or [done.stderr.strip()])[-1]
+
+
+def check(number, source, test):
+    """Break the reader for one requirement. Return (lines to print, problems)."""
+    old, new = MUTANTS[number]
+    if source.count(old) != 1:
+        return [], ["R%d: the text to break was found %d times in whom.py, expected once" % (number, source.count(old))]
+    lines, problems = [], []
+    with tempfile.TemporaryDirectory() as directory:
+        for name in ("examples", "tests", "conformance"):
+            shutil.copytree(os.path.join(ROOT, name), os.path.join(directory, name),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(os.path.join(ROOT, "README.md"), directory)
+        with open(os.path.join(directory, "whom.py"), "w", encoding="utf-8") as handle:
+            handle.write(source)
+        if not run(directory, test):
+            return [], ["R%d: %s fails on the unbroken reader" % (number, test)]
+        with open(os.path.join(directory, "whom.py"), "w", encoding="utf-8") as handle:
+            handle.write(source.replace(old, new))
+        if run(directory, test):
+            problems.append("R%d: %s still passes with the reader broken" % (number, test))
+        else:
+            lines.append("R%-2d red on the broken reader, green on the real one: %s" % (number, test))
+        passed, summary = kit(directory)
+        if passed:
+            problems.append("R%d: the conformance kit passes the broken reader (%s)" % (number, summary))
+        else:
+            lines.append("R%-2d the conformance kit fails the broken reader: %s" % (number, summary))
+    return lines, problems
+
+
 def main():
     source = open(os.path.join(ROOT, "whom.py"), encoding="utf-8").read()
     bound = test_requirements.tests()
@@ -98,28 +141,20 @@ def main():
     problems = []
     if sorted(MUTANTS) != numbers:
         problems.append("the mutants cover %s, the README lists %s" % (sorted(MUTANTS), numbers))
-    for number in sorted(MUTANTS):
-        old, new = MUTANTS[number]
-        test = bound.get(number, ["(no test)"])[0]
-        if source.count(old) != 1:
-            problems.append("R%d: the text to break was found %d times in whom.py, expected once" % (number, source.count(old)))
-            continue
-        with tempfile.TemporaryDirectory() as directory:
-            for name in ("examples", "tests", "conformance"):
-                shutil.copytree(os.path.join(ROOT, name), os.path.join(directory, name),
-                                ignore=shutil.ignore_patterns("__pycache__"))
-            shutil.copy(os.path.join(ROOT, "README.md"), directory)
-            with open(os.path.join(directory, "whom.py"), "w", encoding="utf-8") as handle:
-                handle.write(source)
-            if not run(directory, test):
-                problems.append("R%d: %s fails on the unbroken reader" % (number, test))
-                continue
-            with open(os.path.join(directory, "whom.py"), "w", encoding="utf-8") as handle:
-                handle.write(source.replace(old, new))
-            if run(directory, test):
-                problems.append("R%d: %s still passes with the reader broken" % (number, test))
-            else:
-                print("R%-2d red on the broken reader, green on the real one: %s" % (number, test))
+    with tempfile.TemporaryDirectory() as directory:  # the kit must pass the reader as it is, or its failures mean nothing
+        shutil.copytree(os.path.join(ROOT, "conformance"), os.path.join(directory, "conformance"),
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copy(os.path.join(ROOT, "whom.py"), directory)
+        passed, summary = kit(directory)
+        if not passed:
+            problems.append("the conformance kit fails the unbroken reader (%s)" % summary)
+    # Each mutant has its own scratch folder, and the work is all in child processes, so they run side by side.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+        found = list(pool.map(lambda n: check(n, source, bound.get(n, ["(no test)"])[0]), sorted(MUTANTS)))
+    for lines, more in found:
+        for line in lines:
+            print(line)
+        problems += more
     for problem in problems:
         print("PROBLEM " + problem)
     return 1 if problems else 0
