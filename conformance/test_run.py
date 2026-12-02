@@ -19,24 +19,38 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 READER = r'''
-import json, sys
+import json, os, sys
 mode, args = sys.argv[1], sys.argv[2:]
 path = [a for a in args if a.endswith(".whom.md")][0]
 with open(path, encoding="utf-8") as handle:
     text = handle.read()
+if mode == "noisy":
+    print("warning: this reader talks on standard error", file=sys.stderr)
+if mode == "scribbler":  # a reader that writes where it runs
+    os.makedirs("expected", exist_ok=True)
+    for name in ("expected/lint.out", "expected/scribble.out", "notes.cache"):
+        with open(name, "w") as handle:
+            handle.write("scribbled\n")
 if args[0] == "json":
-    view = {"args": args, "text": text, "flag": True}
+    view = {"args": args, "text": text, "flag": True, "count": 1}
     if mode == "reordered":
         print(json.dumps(dict(reversed(list(view.items()))), separators=(",", ":")))
     elif mode == "one-for-true":
         view["flag"] = 1
         print(json.dumps(view, indent=2))
+    elif mode == "float":
+        view["count"] = 1.0
+        print(json.dumps(view, indent=2))
+    elif mode == "duplicate-key":
+        print(json.dumps(view)[:-1] + ', "flag": false, "flag": true}')
     else:
         print(json.dumps(view, indent=2))
     sys.exit(0)
 out = " ".join(args) + "\n" + text
 if args[0] == "serve" and mode == "one-byte-off":
     out = out.replace("Dana", "Dina", 1)
+if args[0] == "serve" and mode == "no-final-newline":
+    out = out[:-1]
 sys.stdout.write(out)
 sys.exit(1 if args[0] == "lint" and "problem" in text and mode != "lenient" else 0)
 '''
@@ -57,7 +71,8 @@ def expected(text, fresh, last_seen):
         "lint.out": "lint input.whom.md\n" + text,
         "lint-file.out": "lint --file input.whom.md\n" + text,
         "serve.out": "serve input.whom.md\n" + text,
-        "json.out": json.dumps({"args": ["json", "input.whom.md"], "text": text, "flag": True}, indent=2) + "\n",
+        "json.out": json.dumps({"args": ["json", "input.whom.md"], "text": text, "flag": True, "count": 1},
+                               indent=2) + "\n",
         "trim-900.out": "trim input.whom.md --max-chars 900\n" + text,
         "trim-400.out": "trim input.whom.md --max-chars 400\n" + text,
     }
@@ -96,13 +111,26 @@ class RunnerTest(unittest.TestCase):
             for name, text in expected(*spec).items():
                 write(os.path.join(self.kit, "cases", case, "expected", name), text)
 
-    def kit_run(self, *args, mode="normal", reader=None):
+    def kit_run(self, *args, mode="normal", reader=None, env=None):
         if reader is None:
             reader = shlex.join([sys.executable, os.path.join(self.kit, "reader.py"), mode])
         done = subprocess.run([sys.executable, os.path.join(self.kit, "run.py"), "--reader", reader] + list(args),
-                              cwd=self.kit, capture_output=True, text=True)
+                              cwd=self.kit, capture_output=True, text=True, env=env)
         self.assertNotIn("Traceback", done.stdout + done.stderr)
         return done
+
+    def snapshot(self):
+        """Every file under cases/ with its bytes."""
+        found = {}
+        for folder, _, names in os.walk(os.path.join(self.kit, "cases")):
+            for name in names:
+                with open(os.path.join(folder, name), "rb") as handle:
+                    found[os.path.relpath(os.path.join(folder, name), self.kit)] = handle.read()
+        return found
+
+    def passes(self, done):
+        self.assertEqual(done.stdout, "3 cases, %d checks, 0 failed\n" % CHECKS, done.stderr)
+        self.assertEqual(done.returncode, 0)
 
     def test_a_reader_that_matches_passes(self):
         self.expect_by_hand()
@@ -190,6 +218,90 @@ class RunnerTest(unittest.TestCase):
         done = self.kit_run("--case", "four")
         self.assertIn("four", done.stderr)
         self.assertEqual(done.returncode, 2)
+
+    def test_a_right_reader_that_writes_to_standard_error_passes(self):
+        self.expect_by_hand()
+        self.passes(self.kit_run(mode="noisy"))
+
+    def test_a_reader_that_cannot_start_exits_2(self):
+        self.expect_by_hand()
+        done = self.kit_run(reader="no-such-reader-anywhere --flag")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("no-such-reader-anywhere", done.stderr)
+        self.assertEqual(done.stdout, "")
+
+    def test_a_reader_command_with_an_open_quote_is_a_usage_error(self):
+        self.expect_by_hand()
+        done = self.kit_run(reader='python3 "reader.py')
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("--reader", done.stderr)
+        self.assertEqual(done.stdout, "")
+
+    def test_json_one_and_one_point_zero_are_the_same_number(self):
+        self.expect_by_hand()
+        self.passes(self.kit_run(mode="float"))
+
+    def test_json_with_a_key_twice_fails(self):
+        self.expect_by_hand()
+        done = self.kit_run(mode="duplicate-key")  # the last `flag` is the right one; a lenient parser would pass it
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[-1], "3 cases, %d checks, 3 failed" % CHECKS)
+        self.assertTrue(all(line.split(":")[0].endswith(" json") and "flag" in line and "twice" in line
+                            for line in lines[:-1]), lines)
+        self.assertEqual(done.returncode, 1)
+
+    def test_a_missing_final_newline_fails(self):
+        self.expect_by_hand()
+        done = self.kit_run(mode="no-final-newline")
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[-1], "3 cases, %d checks, 3 failed" % CHECKS)
+        self.assertEqual([line.split(":")[0] for line in lines[:-1]], ["one serve", "three serve", "two serve"])
+        self.assertEqual(done.returncode, 1)
+
+    def test_an_expected_output_with_no_operation_to_check_it_is_reported(self):
+        self.expect_by_hand()
+        write(os.path.join(self.kit, "cases", "one", "expected", "merge.out"), "the case has no fresh record\n")
+        write(os.path.join(self.kit, "cases", "two", "expected", "trim-200.out"), "no such operation\n")
+        codes = expected(*CASES["three"])["exit.json"]
+        write(os.path.join(self.kit, "cases", "three", "expected", "exit.json"),
+              json.dumps(dict(json.loads(codes), **{"trim-200": 0}), indent=2) + "\n")
+        done = self.kit_run()
+        self.assertEqual(done.stdout.splitlines(), [
+            "one: expected/merge.out has no operation to check it",
+            "three: expected/exit.json has an exit code for trim-200, which is not an operation of this case",
+            "two: expected/trim-200.out has no operation to check it",
+            "3 cases, %d checks, 3 failed" % (CHECKS + 3),
+        ])
+        self.assertEqual(done.returncode, 1)
+
+    def test_an_exit_code_that_is_not_an_integer_fails(self):
+        self.expect_by_hand()
+        path = os.path.join(self.kit, "cases", "one", "expected", "exit.json")
+        codes = json.loads(expected(*CASES["one"])["exit.json"])
+        self.assertEqual(codes["lint"], 1)  # precondition: in Python, True == 1
+        for wrong in (True, 1.0, "1"):
+            write(path, json.dumps(dict(codes, lint=wrong), indent=2) + "\n")
+            done = self.kit_run()
+            self.assertEqual(done.stdout.splitlines(), [
+                "one lint: expected/exit.json's exit code for lint is not an integer",
+                "3 cases, %d checks, 1 failed" % CHECKS,
+            ], wrong)
+            self.assertEqual(done.returncode, 1)
+
+    def test_a_reader_that_writes_files_cannot_change_the_cases(self):
+        self.expect_by_hand()
+        before = self.snapshot()
+        self.passes(self.kit_run(mode="scribbler"))
+        self.assertEqual(self.snapshot(), before)
+        done = self.kit_run("--write", mode="scribbler")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.snapshot(), before)  # --write wrote what the reader printed and nothing else
+
+    def test_the_word_after_dash_m_is_a_module_name_and_not_a_path(self):
+        self.expect_by_hand()
+        os.mkdir(os.path.join(self.kit, "reader"))  # a folder with the module's name, where the kit is run
+        env = dict(os.environ, PYTHONPATH=self.kit)
+        self.passes(self.kit_run(reader=shlex.join([sys.executable, "-m", "reader", "normal"]), env=env))
 
 
 if __name__ == "__main__":

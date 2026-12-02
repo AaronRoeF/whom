@@ -16,8 +16,9 @@ Each folder under `cases/` is one case:
 - `expected/`: one file per operation, holding exactly what the reader prints on
   standard output, plus `exit.json`, which maps each operation to its exit code.
 
-The kit runs these operations from inside the case folder. Each one's output is
-in `expected/` under the operation's name, such as `expected/trim-400.out`.
+The kit runs these operations from inside a temporary copy of the case folder,
+which holds the case's inputs and not `expected/`. Each one's output is in
+`expected/` under the operation's name, such as `expected/trim-400.out`.
 
 | Operation   | Arguments the reader gets                                         |
 |-------------|-------------------------------------------------------------------|
@@ -42,24 +43,35 @@ python3 conformance/run.py --reader "node my-reader.js"
 ```
 
 `--reader` is the command that starts your reader. The kit adds the operation
-and file names to it and runs it with the case folder as the working directory,
-so file names are relative and lint output names `input.whom.md` for every
-reader. A path in the reader command is taken from the folder you run the kit
-in.
+and file names to it and runs it with a copy of the case folder as the working
+directory, so file names are relative and lint output names `input.whom.md` for
+every reader. A path in the reader command is taken from the folder you run the
+kit in; the word after `-m` is left as it is.
+
+The reader runs inside the case folder and not in your project, so give the kit
+a built entry file, such as `node dist/reader.js`, and not a tool that looks
+things up from the working directory, such as `npm run` or `npx`.
+
+The reader runs in a copy, so anything it writes there is thrown away and the
+cases stay as they are.
 
 What counts as a match:
 
 - Standard output must match `expected/` byte for byte: UTF-8, with `\n` line
   endings.
-- `json.out` is compared by value, so key order and spacing do not matter. Types
-  do: `true` is not `1`.
+- `json.out` is compared by value, so key order and spacing do not matter, and
+  `1` equals `1.0`. Types do matter: `true` is not `1`. An object that names
+  one key twice does not match.
 - The exit code must match `exit.json`.
 - Standard error is not checked.
 
 The kit prints one line for each mismatch, naming the case and the operation,
 then a summary: `N cases, M checks, K failed`. A check is one operation on one
-case. It exits 0 when everything matches, 1 when anything does not, and 2 when
-it cannot start your reader. To run a single case while you debug, add
+case. An expected output that no operation checks, such as a `merge.out` in a
+case with no `fresh.whom.md` or a key in `exit.json` that names no operation,
+also counts as one failed check. The exit codes in `exit.json` are integers.
+The kit exits 0 when everything matches, 1 when anything does not, and 2 when
+it cannot start your reader or cannot read the `--reader` command. To run a single case while you debug, add
 `--case NAME`, where `NAME` is the case's folder name.
 
 To check the reference reader itself:

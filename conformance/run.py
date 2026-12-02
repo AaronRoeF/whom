@@ -4,9 +4,9 @@
     python3 conformance/run.py --reader "node my-reader.js" --case example-sam-rivera
     python3 conformance/run.py --reader "python3 whom.py" --write
 
-Every operation runs on every case, with the case folder as the working
-directory and relative file names. Output is compared byte for byte, except
-json.out, which is compared by value. Each mismatch prints one line, then a
+Every operation runs on every case, in a temporary copy of the case folder as
+the working directory, with relative file names. Output is compared byte for
+byte, except json.out, which is compared by value. Each mismatch prints one line, then a
 summary: N cases, M checks, K failed. Exit status: 0 when everything matches,
 1 on any mismatch, 2 when the kit cannot run. With --write, the reader's output
 becomes the new expected/ folder of each case. See README.md next to this file.
@@ -15,8 +15,10 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 
 CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases")
 TIMEOUT = 60  # seconds for one operation
@@ -44,13 +46,24 @@ def operations(here):
 
 
 def reader_command(text):
-    """Split the reader command. A path in it is taken from where the kit runs, not from the case folder."""
+    """Split the reader command. A path in it is taken from where the kit runs, not from the case folder.
+    Raises ValueError when the command cannot be split, such as a quotation mark that is never closed."""
     words = shlex.split(text)
     for n, word in enumerate(words):
+        if n and words[n - 1] == "-m":
+            continue  # `python3 -m NAME`: a module name, even when a folder here has the same name
         # The program itself is looked up on PATH unless it names a folder, as a shell would do.
         if any(sep and sep in word for sep in (os.sep, os.altsep)) if n == 0 else os.path.exists(word):
             words[n] = os.path.abspath(word)
     return words
+
+
+def working_copy(here, parent):
+    """Copy a case's inputs, and not its expected/ folder, into `parent`. Return the copy.
+    The reader runs in the copy, so a reader that writes files cannot change the case."""
+    work = os.path.join(parent, os.path.basename(here))
+    shutil.copytree(here, work, ignore=lambda folder, names: ["expected"] if folder == here else [])
+    return work
 
 
 class CannotRun(Exception):
@@ -127,14 +140,34 @@ def value_difference(want, got, path="$"):
     return "%s: expected %s, got %s" % (path, _short(want), _short(got))
 
 
+class KeyTwice(ValueError):
+    """A JSON object names one key more than once."""
+
+
+def _no_key_twice(pairs):
+    found = {}
+    for key, value in pairs:
+        if key in found:
+            raise KeyTwice("the key %s is there twice" % json.dumps(key))
+        found[key] = value
+    return found
+
+
+def load_json(data):
+    """Parse JSON. An object that names a key twice is an error: parsers disagree on which value it has."""
+    return json.loads(data, object_pairs_hook=_no_key_twice)
+
+
 def json_difference(want, got):
     """Compare by value. If the expected output is not JSON (an operation that failed), compare bytes."""
     try:
-        want_value = json.loads(want)
+        want_value = load_json(want)
+    except KeyTwice as problem:
+        return "expected/json.out is not usable (%s)" % problem
     except ValueError:
         return text_difference(want, got)
     try:
-        got_value = json.loads(got)
+        got_value = load_json(got)
     except ValueError as problem:
         return "output is not valid JSON (%s)" % problem
     found = value_difference(want_value, got_value)
@@ -162,15 +195,28 @@ def compare(name, result, want, want_code):
     return problems
 
 
-def check(case, here, reader):
-    """Run a case and compare. Return (number of checks, list of mismatch lines)."""
+def orphans(case, here, ops, codes):
+    """A line for each expected output that no operation of the case checks: an .out file, or a key of exit.json."""
+    names = {name for name, _ in ops}
+    expected = os.path.join(here, "expected")
+    found = os.listdir(expected) if os.path.isdir(expected) else []
+    lines = ["%s: expected/%s has no operation to check it" % (case, old)
+             for old in sorted(found) if old.endswith(".out") and old[:-len(".out")] not in names]
+    lines += ["%s: expected/exit.json has an exit code for %s, which is not an operation of this case" % (case, key)
+              for key in sorted(codes) if key not in names]
+    return lines
+
+
+def check(case, here, work, reader):
+    """Run a case in its working copy and compare with expected/. Return (number of checks, list of mismatch lines).
+    An expected output with no operation to check it counts as one failed check."""
     ops = operations(here)
     expected = os.path.join(here, "expected")
     codes, codes_problem = {}, None
     try:
-        codes = json.loads(_read(os.path.join(expected, "exit.json")))
+        codes = load_json(_read(os.path.join(expected, "exit.json")))
         if not isinstance(codes, dict):
-            codes_problem = "expected/exit.json is not a JSON object"
+            codes, codes_problem = {}, "expected/exit.json is not a JSON object"
     except FileNotFoundError:
         codes_problem = "expected/exit.json is missing"
     except ValueError as problem:
@@ -186,18 +232,22 @@ def check(case, here, reader):
             problems.append(codes_problem)
         elif name not in codes:
             problems.append("expected/exit.json has no exit code for %s" % name)
+        elif type(codes[name]) is not int:  # true is not 1, though Python says they are equal
+            problems.append("expected/exit.json's exit code for %s is not an integer" % name)
         if not problems:
-            problems = compare(name, run(reader, args, here), want, codes[name])
+            problems = compare(name, run(reader, args, work), want, codes[name])
         if problems:
             lines.append("%s %s: %s" % (case, name, "; ".join(problems)))
-    return len(ops), lines
+    extra = orphans(case, here, ops, codes)
+    return len(ops) + len(extra), lines + extra
 
 
-def write(case, here, reader):
-    """Replace a case's expected/ folder with what the reader prints. Return a problem line or None."""
+def write(case, here, work, reader):
+    """Replace a case's expected/ folder with what the reader prints when run in the working copy.
+    Return a problem line or None."""
     results = {}
     for name, args in operations(here):
-        result = run(reader, args, here)
+        result = run(reader, args, work)
         if result is None:
             return "%s %s: timed out after %d seconds; nothing written for this case" % (case, name, TIMEOUT)
         results[name] = result
@@ -220,7 +270,10 @@ def main(argv):
     parser.add_argument("--case", help="run only the case with this folder name")
     parser.add_argument("--write", action="store_true", help="write each case's expected/ folder from this reader")
     options = parser.parse_args(argv)
-    reader = reader_command(options.reader)
+    try:
+        reader = reader_command(options.reader)
+    except ValueError as problem:
+        parser.error("--reader %r cannot be split into words: %s" % (options.reader, problem))
     if not reader:
         parser.error("--reader is empty")
     found = os.listdir(CASES) if os.path.isdir(CASES) else []
@@ -241,14 +294,16 @@ def main(argv):
                 lines.append("%s: input.whom.md is missing" % case)
                 print(lines[-1])
                 continue
-            if options.write:
-                found = write(case, here, reader)
-                total += 1
-                if found:
-                    lines.append(found)
-                    print(found)
-                continue
-            checks, found = check(case, here, reader)
+            with tempfile.TemporaryDirectory() as scratch:
+                work = working_copy(here, scratch)
+                if options.write:
+                    found = write(case, here, work, reader)
+                    total += 1
+                    if found:
+                        lines.append(found)
+                        print(found)
+                    continue
+                checks, found = check(case, here, work, reader)
             total += checks
             lines += found
             for line in found:
