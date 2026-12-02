@@ -1418,7 +1418,8 @@ class Evidence(unittest.TestCase):
 
     def test_lint_reports_a_pinned_entry_that_is_not_a_person_key(self):
         self.assertEqual(whom.lint(maya_file(pinned="[title, emails]"), file=True), [])
-        for wrong in ("Title", "owner", "nickname"):
+        self.assertEqual(whom.lint(_pinned("Title"), file=True), [])  # a pin is read in any capitals (C54)
+        for wrong in ("titel", "owner", "nickname"):
             problems = whom.lint(_pinned(wrong), file=True)
             self.assertTrue(any("pinned" in p and wrong in p for p in problems), (wrong, problems))
 
@@ -2055,6 +2056,28 @@ class FinalReview(unittest.TestCase):
         good = swap(FILE, "## History\n", "## History\n" + whom.private_change_line("2026-11-27", "owner") + "\n")
         self.assertEqual(whom.lint(good, file=True), [])
         self.assertIn("Changed private notes.", whom.serve(good))
+
+    # --- C54
+    def test_c54_private_notes_under_a_sub_heading_still_make_the_record_say_private(self):
+        for notes in ("## Private\n### Family\n", "## Private\n\n### Family\n", "## Private\nFamily\n------\n",
+                      "## Private\n##nospace\n", "## Private notes\n", "## Private:\n", "## *Private*\n",
+                      "## Private (do not share)\n", "### private matters\n#### Family\n", "## Private\n### Family\n\n"):
+            text = maya_file() + "\n" + notes + ("" if notes.endswith("\n\n") else self.NOTE) + "\n## Ideas\n- One.\n"
+            self.assertNotIn(self.SECRET, whom.serve(text), notes)
+            self.assertIn("\nprivate: yes\n", whom.serve(text), notes)
+            self.assertIs(whom.to_json(text).get("private"), True, notes)
+
+    def test_c54_only_the_private_section_makes_a_record_say_private(self):
+        for notes in ("## Ideas\n### Family\n", "## Private\n\n## Ideas\n", "## Privateer\n", "### Private\n\n\n## Ideas\n"):
+            text = maya_file() + "\n" + notes + ("- One.\n" if "Ideas" in notes or "eer" in notes else "")
+            self.assertNotIn("\nprivate:", whom.serve(text), notes)
+
+    def test_c54_lint_accepts_a_pin_in_any_capitals(self):
+        for pin_as in ("[Title]", "[ TITLE, Org ]"):
+            text = swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: %s\n" % pin_as)
+            self.assertEqual(whom.lint(text, file=True), [], pin_as)
+        text = swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: [titel]\n")
+        self.assertEqual(len(whom.lint(text, file=True)), 1)
 
     # --- C41
     def test_c41_white_space_before_the_words_does_not_hide_a_private_change_entry(self):

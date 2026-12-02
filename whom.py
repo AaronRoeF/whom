@@ -508,11 +508,26 @@ def _private(text, meta):
 
     It does when the Private section holds a line that is not blank, or when
     the document already says so. A mark once written stays: a wrong one costs
-    little, and a lost one hides that the record is partial. The section's
-    name is read in any capitals, under any heading (`_outline`).
+    little, and a lost one hides that the record is partial.
+
+    The Private section runs from a heading that names Private to the next
+    heading written exactly, `## ` and a name. The heading names Private in
+    any capitals, at any level, with words or punctuation after the word:
+    `### Private`, `## Private notes`, `## *Private*`. Every line in between
+    that is not blank counts, a sub-heading too (`### Family`): `_outline`
+    starts a section of the owner's there, and the notes under it are still
+    private notes.
     """
-    return meta.get("private") == "yes" or any(
-        line.strip() for name, lines, _ in _segments(_split(text)[1]) if str(name).lower() == "private" for line in lines)
+    if meta.get("private") == "yes":
+        return True
+    body, inside = _split(text)[1], False
+    for line, mark in zip(body, _outline(body)):
+        named = bool(mark and mark[0] == "owner" and re.match(r"private\b", re.sub(r"^[\W_]+", "", mark[2]).lower()))
+        if named or (mark and (mark[0] == "section" or (mark[0] == "owner" and re.match(r"## \S", line)))):
+            inside = named
+        elif inside and line.strip():
+            return True
+    return False
 
 
 def _place_private(meta):
@@ -635,7 +650,7 @@ def lint(text, file=False):
     if "private" in meta and meta["private"] != "yes":
         say("front matter: `private` must be yes, or left out")
     for key in meta.get("pinned") or []:
-        if key not in PERSON_KEYS:
+        if str(key).strip().lower() not in PERSON_KEYS:  # in any capitals, as a refresh reads a pin
             say("front matter: `pinned` lists `%s`, which is not a person key (%s)" % (key, ", ".join(PERSON_KEYS)))
     if not record["title"]:
         say("the body must start with a `# ` title")

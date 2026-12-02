@@ -7,9 +7,8 @@
 Every operation runs on every case, in a temporary copy of the case folder as
 the working directory, with relative file names. Output is compared byte for
 byte, with two exceptions: json.out is compared by value, and lint.out and
-lint-file.out by their first line only (`input.whom.md: ok` or
-`input.whom.md: N problem(s)`), since the wording of a problem is each
-reader's own. Each mismatch prints one
+lint-file.out by whether their first line says `input.whom.md: ok` or not,
+since the count of problems and the wording of each are the reader's own. Each mismatch prints one
 line, then a summary: N cases, M checks, K failed. Exit status: 0 when
 everything matches, 1 on any mismatch, 2 when the kit cannot run (no cases, a
 reader that cannot be started, a usage error). With --write, the reader's
@@ -27,7 +26,7 @@ import tempfile
 
 CASES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases")
 TIMEOUT = 60  # seconds for one operation
-VERDICT = ("lint", "lint-file")  # compared by exit code and first line: the messages are not part of the format
+VERDICT = ("lint", "lint-file")  # compared by exit code and ok or not: counts and messages are not part of the format
 
 # Each operation: its name, which is also its file in expected/, and the arguments the reader gets.
 OPERATIONS = [
@@ -170,9 +169,17 @@ def first_line(data):
     return data[:data.find(b"\n") + 1] or data
 
 
+def says_ok(data):
+    """Whether lint's first line says the document conforms: it ends `: ok`."""
+    return first_line(data).rstrip(b"\r\n").endswith(b": ok")
+
+
 def verdict_difference(want, got):
-    """Compare what lint says of a document, and not how it words each problem: the first line only."""
-    return text_difference(first_line(want), first_line(got))
+    """Compare what lint says of a document: ok or not. How many problems it counts, and how it words them, is
+    each reader's own."""
+    if says_ok(want) == says_ok(got):
+        return None
+    return "lint says %s, expected %s" % tuple(repr(first_line(data).decode("utf-8", "replace")) for data in (got, want))
 
 
 def json_difference(want, got):

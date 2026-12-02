@@ -162,7 +162,7 @@ list. A consumer MUST NOT read one as a number or as `true`/`false`:
 | `max_chars` | no | The size limit this record was cut to, in characters (section 10). |
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
-| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. Each item MUST be a person key, spelled as below; `whom.py lint` reports any other. A refresh reads a pin in any capitals, and stops when an item names no person key (section 11.3). |
+| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. Each item MUST be a person key, in any capitals; `whom.py lint` reports any other. A refresh stops when an item names no person key (section 11.3). |
 | `private` | no | `yes` when the record is partial: the file it was made from has a Private section with content (section 11.1). |
 
 A record MUST NOT contain other keys. A file MAY. They are the owner's
@@ -218,9 +218,12 @@ it when the document's Private section holds at least one line that is not
 blank, or when the document already says `private: yes`. A record keeps it
 when it is served again or cut to a size limit (section 10). The mark is
 never taken away: a wrong one costs little, and a lost one hides that the
-record is partial. The name of the Private section is read in any
-capitals, under any heading section 2 describes: `## private` and
-`### Private` both count. A program that makes a record MUST write the key
+record is partial. For this mark the Private section runs from a heading
+that names Private to the next heading written exactly, `## ` and a name.
+A heading names Private when Private is its first word, in any capitals
+and at any level, whatever follows the word: `## private`, `### Private`,
+`## Private notes`, `## *Private*`. Every line in between that is not
+blank counts, a sub-heading such as `### Family` included. A program that makes a record MUST write the key
 on the line after `quotes`. With one fixed place, a record cut to a size
 limit and cut again is the same bytes.
 
@@ -1256,9 +1259,10 @@ whom(person, max_chars?, quotes?, purpose?) -> a WHOM.md record, as text
   `whom.py` by passing the conformance kit
   ([conformance/README.md](conformance/README.md)). The kit compares what
   a reader writes for `serve`, `trim`, `merge` and the JSON view. For
-  `lint` it compares the exit status and the count of problems, on the
-  first line of the output. The wording of a problem is informative, not
-  normative: a reader words its problems as it likes.
+  `lint` it compares the exit status and whether the first line of the
+  output says `ok`. The count of problems and the wording of each are
+  informative, not normative: a reader counts and words its problems as
+  it likes.
 - A producer conforms if every record it serves conforms, including under
   any size limit and for unknown and ambiguous answers, and if it follows
   section 11 when it refreshes a file.

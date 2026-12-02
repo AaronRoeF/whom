@@ -55,10 +55,12 @@ if args[0] == "json":
         print(json.dumps(view, indent=2))
     sys.exit(0)
 out = " ".join(args) + "\n" + text
-if args[0] == "lint" and mode == "other-words":  # the same verdict, each problem worded another way
-    out = " ".join(args) + "\n" + text.upper() + "  - one more line of detail\n"
-if args[0] == "lint" and mode == "other-verdict":
-    out = " ".join(args) + ": 2 problem(s)\n" + text
+if args[0] == "lint":  # the verdict on the first line, as whom.py prints it; then the arguments and the text
+    bad = "problem" in text
+    if mode == "other-verdict":
+        bad = not bad
+    count = 7 if mode == "other-words" else 1  # another count of problems, each worded another way
+    out = "%s: %s\n" % (path, "%d problem(s)" % count if bad else "ok") + (out.upper() if mode == "other-words" else out)
 if args[0] == "serve" and mode == "one-byte-off":
     out = out.replace("Dana", "Dina", 1)
 if args[0] == "serve" and mode == "no-final-newline":
@@ -80,8 +82,8 @@ def expected(text, fresh, last_seen):
     """What the fake reader prints for each operation, written out by hand."""
     lint_exit = 1 if "problem" in text else 0
     out = {
-        "lint.out": "lint input.whom.md\n",  # the first line only: the kit keeps no reader's messages
-        "lint-file.out": "lint --file input.whom.md\n",
+        "lint.out": "input.whom.md: %s\n" % ("1 problem(s)" if lint_exit else "ok"),  # the first line only
+        "lint-file.out": "input.whom.md: %s\n" % ("1 problem(s)" if lint_exit else "ok"),
         "serve.out": "serve input.whom.md\n" + text,
         "json.out": json.dumps({"args": ["json", "input.whom.md"], "text": text, "flag": True, "count": 1},
                                indent=2) + "\n",
@@ -167,9 +169,9 @@ class RunnerTest(unittest.TestCase):
         self.assertIn("Dina", lines[0])
         self.assertEqual(done.returncode, 1)
 
-    def test_lint_is_compared_by_its_first_line_and_not_by_its_messages(self):
+    def test_lint_is_compared_by_ok_or_not_and_not_by_its_count_or_its_messages(self):
         self.expect_by_hand()
-        self.passes(self.kit_run(mode="other-words"))
+        self.passes(self.kit_run(mode="other-words"))  # 7 problems where 1 is expected: still not ok, so it matches
         done = self.kit_run(mode="other-verdict")
         lines = done.stdout.splitlines()
         self.assertEqual(lines[-1], "3 cases, %d checks, 6 failed" % CHECKS)
@@ -180,7 +182,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(self.kit_run("--write").returncode, 0)
         for name in ("lint.out", "lint-file.out"):
             with open(os.path.join(self.kit, "cases", "one", "expected", name), encoding="utf-8") as handle:
-                self.assertEqual(handle.read(), name[:-len(".out")].replace("-", " --") + " input.whom.md\n")
+                self.assertEqual(handle.read(), "input.whom.md: 1 problem(s)\n")
         self.passes(self.kit_run())
         self.passes(self.kit_run(mode="other-words"))
 

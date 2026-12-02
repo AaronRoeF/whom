@@ -451,10 +451,18 @@ def build():
     assert refused("merge-refuses-pinned-in-capitals") and len(problems("merge-refuses-pinned-in-capitals", file=True)) == 1
     assert refused("merge-refuses-another-owner") and refused("merge-refuses-another-uid")
     assert refused("merge-refuses-a-pin-that-is-not-a-person-key")
-    case("merge-pin-in-capitals", "`pinned: [Title]` pins `title` at a refresh, whatever its capitals; lint still reports the spelling",
+    case("merge-pin-in-capitals", "`pinned: [Title]` pins `title` at a refresh, whatever its capitals, and lint accepts it",
          swap(maya_file(), "\ntitle: Founder\n", "\ntitle: Founder\npinned: [Title]\n"), evidence("2026-12-01", "Founder", "CEO"))
     assert "- Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]" in merged("merge-pin-in-capitals")
-    assert len(problems("merge-pin-in-capitals", file=True)) == 1
+    assert problems("merge-pin-in-capitals", file=True) == []
+    under = maya_file() + "\n## Private\n\n### Family\n" + note + "\n## Ideas\n- Ask her to speak.\n"
+    case("heading-sub-heading-under-private", "private notes under a sub-heading of `## Private` are still private notes: the record "
+         "says `private: yes`, and no record holds them", under)
+    assert "\nprivate: yes\n" in whom.serve(under) and "Under pressure" not in whom.serve(under)
+    assert problems("heading-sub-heading-under-private", file=True) == []
+    worded = maya_file() + "\n## Private notes\n" + note
+    case("heading-private-with-more-words", "`## Private notes` names Private: the record says `private: yes`", worded)
+    assert "\nprivate: yes\n" in whom.serve(worded)
     case("merge-probable-record-adds-no-undated-item", "a fresh record whose identity is `probable` adds no list item without "
          "dated evidence: the phone with an `Added` entry is added, the email without one is not",
          maya_file(), maya_fresh("- 2026-11-30: Added +1 555 0142 (work) to phones. [contacts 2026-11-30]", identity="probable",

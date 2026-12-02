@@ -89,12 +89,13 @@ What counts as a match:
 - Standard output must match `expected/` byte for byte: UTF-8, with `\n` line
   endings. A merge of a file with CRLF line endings is the exception to the
   line endings: the file comes back with the endings it had.
-- `lint` and `lint-file` are compared by their exit code and their first line
-  only: `input.whom.md: ok`, or `input.whom.md: N problem(s)` with the same
-  count. The lines after it, one for each problem, are not compared. How a
-  problem is worded is each reader's own choice and is not part of the format
-  (SPEC.md, section 14), so no reader has to copy the sentences `whom.py`
-  prints.
+- `lint` and `lint-file` are compared by their exit code and by whether the
+  first line says `input.whom.md: ok` or not. Nothing else is compared. The
+  count in `input.whom.md: N problem(s)` and the lines after it, one for each
+  problem, are informative: how many problems a reader counts and how it
+  words them are its own choice and not part of the format (SPEC.md, section
+  14). The expected files keep the first line `whom.py` prints, count and
+  all, so you can see what it found.
 - `json.out` is compared by value, so key order and spacing do not matter, and
   `1` equals `1.0`. Types do matter: `true` is not `1`. An object that names
   one key twice does not match. The JSON is UTF-8 with no byte-order mark.
