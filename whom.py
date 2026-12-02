@@ -45,7 +45,6 @@ HEADER_FLOOR = ("whom", "owner", "as_of", "identity", "quotes", "name", "query",
 
 DATE = r"\d{4}-\d{2}-\d{2}"
 TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
-TAGS_AT_END = re.compile(r"((?:\s*\[[^\[\]]+\])+)\s*$")
 OPEN = re.compile(r"^(O\d+) (I will|They will): (.+?)(?: \(([^()]*)\))?$")
 MUTUAL = re.compile(r"^(M\d+)(?: ([A-Za-z]+))? (%s): (.+)$" % DATE)
 DATED = re.compile(r"^(%s)(?: (\d{2}:\d{2}))?: (.+)$" % DATE)
@@ -147,15 +146,31 @@ def _body(text):
         return ""
 
 
+def _tag_run(text):
+    """(where it starts, the tags) for the run of real source tags at the end of text, or None. A
+    bracketed group that is not a [label date] tag is not one, and ends the run."""
+    end = len(text.rstrip())
+    start = end
+    while True:
+        match = re.search(r"\s*\[[^\[\]]+\]$", text[:start])
+        if not match or not TAG.fullmatch(match.group(0).strip()):
+            break
+        start = match.start()
+    return (start, text[start:end]) if start < end else None
+
+
 def _split_sources(text):
     """Return (text without trailing source tags, [{label, date}, ...])."""
-    match = TAGS_AT_END.search(text)
-    if not match:
+    run = _tag_run(text)
+    if not run:
         return text.strip(), []
-    sources = [{"label": label.strip(), "date": date} for label, date in TAG.findall(match.group(1))]
-    if not sources:
-        return text.strip(), []
-    return text[: match.start()].strip(), sources
+    sources = [{"label": label.strip(), "date": date} for label, date in TAG.findall(run[1])]
+    return text[: run[0]].strip(), sources
+
+
+def _quoted(body):
+    """True when the body holds quoted text: a straight or a curly double quotation mark."""
+    return any(mark in body for mark in '"\u201c\u201d')
 
 
 def _same(text):
@@ -580,7 +595,7 @@ def lint(text, file=False):
 
     # In a file, the rule about quotes covers the record a program would be handed, not the private notes.
     handed = serve(text) if file and (record["private"] or record["notes"]) else text
-    if meta.get("quotes") == "no" and '"' in _body(handed):
+    if meta.get("quotes") == "no" and _quoted(_body(handed)):
         say("`quotes` is no, but there is quoted text; set `quotes: yes` or remove the quotes")
     # A header with every section left out is the floor: it may exceed a size limit too small to hold it.
     if isinstance(meta.get("max_chars"), int) and len(text) > meta["max_chars"] and record["sections"]:
@@ -726,13 +741,13 @@ def trim(text, max_chars):
     meta, sections = record["meta"], record["sections"]
     meta["max_chars"] = max_chars
     omitted = list(meta.get("omitted") or [])
-    had_quotes = '"' in _body(_render(record))
+    had_quotes = _quoted(_body(_render(record)))
     as_of = str(meta.get("as_of") or "")
 
     def fits():
         if omitted:
             meta["omitted"] = omitted
-        if had_quotes and '"' not in _body(_render(record)):
+        if had_quotes and not _quoted(_body(_render(record))):
             meta["quotes"] = "no"  # trimming removed the last quoted text
         return len(_render(record)) <= max_chars
 
@@ -912,7 +927,7 @@ def merge(file, fresh):
         words = None if offered in (None, "", []) else _difference(key, value, offered)
         if words:
             # No double quote: the line must not turn a file without quotes into one with them.
-            changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (words.replace('"', "'").rstrip("."), today))
+            changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (re.sub("[\"\u201c\u201d]", "'", words).rstrip("."), today))
 
     # --- Mutual: the owner's entries stay; a program may only add proposed ones.
     held = [entry for entry in (_read(first, read_mutual) for first, _ in _items(by_name.get("Mutual", []))) if entry]
@@ -933,9 +948,9 @@ def merge(file, fresh):
         entry = _read(first, read_open)
         if entry is not None and entry["state"] != "open":
             # The owner marked this line. Moving it is all the mark asks for.
-            tags = TAGS_AT_END.search(first)
+            tags = _tag_run(first)
             filed += ["- %s: %s%s" % (FILED[entry["by"], entry["state"]], entry["text"],
-                                       " " + tags.group(1).strip() if tags else "")] + rest
+                                       " " + tags[1].strip() if tags else "")] + rest
             settled.add(_same(entry["text"]))
             continue
         if entry is not None and not entry["confirmed"]:
@@ -1053,7 +1068,7 @@ def merge(file, fresh):
     front_out += [_meta_line(k, v) for k, v in fresh_meta.items() if k not in seen]
 
     result = "\n".join(["---"] + front_out + ["---"] + body_out)
-    if '"' in _body(serve(result)):
+    if _quoted(_body(serve(result))):
         result = re.sub(r"(?m)^quotes: .*$", "quotes: yes", result, count=1)
     return result if result.endswith("\n") else result + "\n"
 

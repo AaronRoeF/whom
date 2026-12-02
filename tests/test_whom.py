@@ -254,6 +254,10 @@ class Rules(unittest.TestCase):
         sneaky = swap(SMALL, "Contract review call.", 'Call about "the thing".')
         self.assertProblem("there is quoted text", whom.lint(sneaky))
 
+    def test_curly_quotes_count_as_quotes(self):
+        text = swap(read("maya-torres.whom.md"), "Asks me for advice", "Says \u201cask me anything\u201d")
+        self.assertProblem("there is quoted text", whom.lint(text))
+
     def test_quotes_is_no_or_yes(self):
         for value in ("maybe", "true", "derived"):
             self.assertProblem("`quotes` must be no or yes", self.problems("quotes: yes", "quotes: %s" % value))
@@ -448,6 +452,10 @@ class ReadingEdges(unittest.TestCase):
         stray = text.replace("# Maya Torres\n", "# Maya Torres\n\nA stray note.\n")
         self.assertTrue(whom.lint(stray))
         self.assertEqual(whom.lint(stray, file=True), [])  # in the owner's file it is the owner's own text
+
+    def test_a_bracketed_word_before_the_source_tag_stays_in_the_text(self):
+        text = swap(read("maya-torres.whom.md"), "[notes 2026-11-21]\n", "[draft] [notes 2026-11-21]\n")
+        self.assertIn("[draft]", whom.to_json(text)["who"][-1]["text"])
 
     def test_an_unknown_record_may_say_so_in_words(self):
         text = slurp(os.path.join(ROOT, "examples", "unknown.whom.md"))

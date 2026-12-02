@@ -21,7 +21,7 @@ import test_requirements  # noqa: E402
 MUTANTS = {
     1: ('        if not sources:\n            say("%s: every claim ends',
         '        if False:\n            say("%s: every claim ends'),
-    2: ('''if meta.get("quotes") == "no" and '"' in _body(handed):''',
+    2: ('''if meta.get("quotes") == "no" and _quoted(_body(handed)):''',
         "if False:"),
     3: ('        if record["sections"]:\n            say("a record for an unknown',
         '        if False:\n            say("a record for an unknown'),
