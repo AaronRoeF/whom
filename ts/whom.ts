@@ -15,23 +15,38 @@ import { pathToFileURL } from "node:url";
 
 const USAGE = `Reader for WHOM.md, version 0.2, in TypeScript; it also reads 0.1. No dependencies.
 
+    node whom.ts lint [--file] FILE...     check records against the spec; with --file, check whole files
     node whom.ts json FILE                 print the JSON view of a record
+    node whom.ts serve FILE                print the record a program may be handed: no private notes
+    node whom.ts trim FILE --max-chars N   print the record cut to fit N characters
     node whom.ts match "STATEMENT" DATE    print a Mutual entry's match code
 
-Not in this reader yet: lint, serve and trim. Never in it: merge, which whom.py does.
+Not in this reader: merge. Refreshing a file stays with whom.py.
 
 A file is the whole file its owner keeps, Private section included. A record
 is what a program is handed: the four sections and nothing private.`;
 
 const COMMANDS = ["lint", "json", "serve", "trim", "merge", "match"];
+const VERSIONS = ["0.1", "0.2"]; // the versions a reader accepts, compared as text: 0.1 and 0.10 differ
 const SECTIONS = ["Who", "History", "Open", "Mutual"];
+const IDENTITY = new Set(["ambiguous", "confirmed", "probable", "unknown"]); // sorted, as lint lists them
 const KNOWN = new Set(["confirmed", "probable"]); // the identities that mean a known person
+const QUOTES = new Set(["no", "yes"]);
 const OPEN_MARKS = new Set(["done", "dropped"]);
+const MUTUAL_WORDS = new Set(["done", "proposed", "superseded"]); // an entry with none of these words is agreed; sorted, as lint lists them
+const MUTUAL_KEYS = new Set(["why", "instead of", "mine", "theirs", "done", "supersedes", "superseded by", "match"]);
 const LIST_KEYS = new Set(["emails", "phones", "handles", "candidates", "omitted", "pinned"]);
+// Front-matter keys the format defines. Any other key in a file is the owner's own.
+const DEFINED_KEYS = ["whom", "owner", "as_of", "since", "fresh_until", "identity", "quotes", "name", "emails", "phones",
+  "handles", "org", "title", "uid", "query", "candidates", "max_chars", "omitted", "purpose", "pinned", "private"];
 // The person keys: the ones that describe the person. One a file holds is the owner's.
 const PERSON_KEYS = ["name", "emails", "phones", "handles", "org", "title", "uid"];
 const LABELED_KEYS = ["emails", "phones", "handles"]; // the list keys whose items may carry a label
 const PRIVATE_CHANGE = "Changed private notes"; // a change to the Private section is logged as these words and a period
+// The keys the smallest record keeps (SPEC section 10, step 16).
+const HEADER_FLOOR = ["whom", "owner", "as_of", "identity", "quotes", "name", "query", "candidates", "private", "max_chars", "omitted"];
+// The keys that open the front matter, in the order the format lists them. `private` is written after `quotes`.
+const HEADER_KEYS = ["whom", "owner", "as_of", "since", "fresh_until", "identity", "quotes"];
 
 // ---------------------------------------------------------------- Python's text, in JavaScript
 //
@@ -80,6 +95,57 @@ function splitOnce(text: string, sep: string): [string, string] {
   return [text.slice(0, at), text.slice(at + sep.length)];
 }
 
+/** Python's `text.split(sep, 1)[0]`: the text before the first `sep`, or all of it when there is none. */
+function before(text: string, sep: string): string {
+  const at = text.indexOf(sep);
+  return at < 0 ? text : text.slice(0, at);
+}
+
+/** Python's `len()` of a string: the number of code points, where `length` counts UTF-16 units. */
+function size(text: string): number {
+  let count = 0;
+  for (const _ of text) count++;
+  return count;
+}
+
+/** Python's `text[:count]`: the first `count` code points. */
+function clip(text: string, count: number): string {
+  return [...text].slice(0, count).join("");
+}
+
+/** How two strings are ordered in Python, by code point: below zero when `a < b`, zero when they are the same,
+ * above zero when `a > b`. JavaScript's `<` compares UTF-16 units, which puts a character outside the first
+ * plane before U+E000 to U+FFFF. */
+function order(a: string, b: string): number {
+  const left = [...a], right = [...b];
+  for (let i = 0; i < left.length && i < right.length; i++) {
+    const apart = left[i]!.codePointAt(0)! - right[i]!.codePointAt(0)!;
+    if (apart) return apart;
+  }
+  return left.length - right.length;
+}
+
+/** Whether a front-matter value is true in a Python `if`: not None, not empty, not zero and not False. */
+function truthy(value: MetaValue | null): boolean {
+  if (value === null) return false;
+  return Array.isArray(value) ? value.length > 0 : Boolean(value);
+}
+
+/** Python's `value in a_set`, for a set of text. A list there stops the reader, as it stops whom.py: Python
+ * cannot look a list up in a set. */
+function member(value: MetaValue | null, among: Set<string>): boolean {
+  if (Array.isArray(value)) throw new TypeError("unhashable type: 'list'");
+  return typeof value === "string" && among.has(value);
+}
+
+/** Python's `str.capitalize()`, as far as lint asks: whether the result is the name of a section. The first
+ * character is made a capital and the rest lower case. (Python takes the title-case form of the first
+ * character, which is another character only for a few letters that are no part of a section's name.) */
+function capitalize(text: string): string {
+  const first = clip(text, 1);
+  return first.toUpperCase() + text.slice(first.length).toLowerCase(); // `length` is where the second character starts
+}
+
 /** Python's `int()` of a run of decimal digits. Any digit of Unicode counts, and a number of any size is exact. */
 function toInt(text: string): number | bigint {
   if ([...text].length > 4300) {
@@ -89,6 +155,7 @@ function toInt(text: string): number | bigint {
   for (const ch of text) {
     // The decimal digits of a script are ten code points in a row, zero first, so a digit's value is its
     // place in the run of digits it stands in.
+    // This rests on Unicode keeping each script's ten digits together, as every version up to 17 does.
     let at = ch.codePointAt(0)!, below = 0;
     while (at >= 0x80 && DIGIT.test(String.fromCodePoint(at - below - 1))) below++;
     digits += at < 0x80 ? ch : String(below % 10);
@@ -146,6 +213,7 @@ function dumps(value: unknown, indent = ""): string {
 }
 
 const DATE = `${D}{4}-${D}{2}-${D}{2}`;
+const DATE_PARTS = re(`^(${D}{4})-(${D}{2})-(${D}{2})$`);
 const TAG = String.raw`\[([^\[\]]+?) (${DATE})\]`;
 const TAG_ALONE = re(`^${TAG}$`);
 const TAG_EACH = re(TAG, "g");
@@ -178,6 +246,16 @@ const HASHES_AFTER = re(String.raw`[ \t]+#+[ \t]*$`); // the `#` Markdown lets c
 const NAMES_PRIVATE = re(`^private(?![${WORD}])`); // Python's `private\b`
 const BEFORE_NAME = re(String.raw`^[^\p{L}\p{N}]+`); // Python's `^[\W_]+`: what is no letter and no digit
 const WHOLE_NUMBER = re(`^${D}+$`);
+// Python's `str.isdigit()`: the decimal digits, and the characters Unicode gives the numeric type Digit, such
+// as a superscript two. `int()` reads only the first kind. JavaScript has no name for the second, so they are
+// listed, from Unicode 17.
+const OTHER_DIGITS = String.raw`\u00b2\u00b3\u00b9\u1369-\u1371\u19da\u2070\u2074-\u2079\u2080-\u2089\u2460-\u2468\u2474-\u247c`
+  + String.raw`\u2488-\u2490\u24ea\u24f5-\u24fd\u24ff\u2776-\u277e\u2780-\u2788\u278a-\u2792`
+  + String.raw`\u{10a40}-\u{10a43}\u{10e60}-\u{10e68}\u{11052}-\u{1105a}\u{1f100}-\u{1f10a}`;
+const IS_DIGIT = re(`^[${D}${OTHER_DIGITS}]+$`);
+const OPENS_LIST = re(String.raw`^[\["']`); // how a list value, or a quoted one, begins
+const NEEDS_QUOTES = re(String.raw`[,:\[\]]`); // a text value that holds one of these is written between quotation marks
+const ITEM_NEEDS_QUOTES = re(String.raw`[,<>\[\]:]|^[+@"']`);
 const DATE_AND_COLON = re(String.raw`^${DATE}(?: ${D}{2}:${D}{2})?:${S}*`);
 
 /** The text is not a WHOM.md document at all (as opposed to a lint finding). */
@@ -675,23 +753,324 @@ function listOf(value: MetaValue | undefined): string[] {
  * A record that holds something a 0.1 record may not (`newIn02`) says
  * 0.2. Any other record keeps the document's version.
  */
-function recordVersion(version: MetaValue | null, meta: Meta, hasPrivate: boolean): MetaValue | null {
+function recordVersion<V extends MetaValue | null>(version: V, meta: Meta, hasPrivate: boolean): V | string {
   return newIn02(meta, hasPrivate).length && str(version) === "0.1" ? "0.2" : version;
 }
 
-/** Whether `identity` says a known person. A list there stops the reader, as it stops whom.py: Python
- * cannot look a list up in a set. */
-function known(identity: MetaValue | null): boolean {
-  if (Array.isArray(identity)) throw new TypeError("`identity` is a list: unhashable type: 'list'");
-  return typeof identity === "string" && KNOWN.has(identity);
+/** True when the body holds quoted text: a straight or a curly double quotation mark. */
+function quoted(body: string): boolean {
+  return [...QUOTE_MARKS].some((mark) => body.includes(mark));
+}
+
+/** Everything after the front matter, as one string. */
+function bodyOf(text: string): string {
+  try {
+    return splitDocument(text)[1].join("\n");
+  } catch (error) {
+    if (error instanceof WhomError) return "";
+    throw error;
+  }
+}
+
+/** The front matter with `private: yes` in its one place: the line after `quotes` (SPEC section 3).
+ *
+ * A fixed place makes a record cut twice the same as one cut once. With no
+ * `quotes`, it follows the last of the keys that open the front matter.
+ */
+function placePrivate(meta: Meta): Meta {
+  const rest = [...meta].filter(([key]) => key !== "private");
+  const keys = rest.map(([key]) => key);
+  const at = keys.includes("quotes")
+    ? keys.indexOf("quotes") + 1
+    : Math.max(0, ...HEADER_KEYS.filter((key) => keys.includes(key)).map((key) => keys.indexOf(key) + 1));
+  return new Map([...rest.slice(0, at), ["private", "yes"], ...rest.slice(at)]);
+}
+
+/** The front-matter keys that are `pinned` in other capitals. One pins nothing, though its owner meant it to. */
+function mistypedPin(meta: Meta): string[] {
+  return [...meta.keys()].filter((key) => key !== "pinned" && key.toLowerCase() === "pinned");
+}
+
+/** True for a day of the calendar written YYYY-MM-DD. `2026-13-45` has the shape and is no day. */
+function isDate(value: MetaValue | null): boolean {
+  const found = DATE_PARTS.exec(str(value));
+  if (!found) return false;
+  const [year, month, day] = [Number(toInt(found[1]!)), Number(toInt(found[2]!)), Number(toInt(found[3]!))];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  // Python's calendar starts with the year 1.
+  return year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1]!;
+}
+
+// ---------------------------------------------------------------- lint
+
+/** Return a list of problems. An empty list means the text conforms.
+ *
+ * A record is what a program is handed: the four sections and the defined
+ * keys only. A file (`file` true) is the whole file its owner keeps, and
+ * may also hold a Private section and anything else of the owner's.
+ */
+export function lint(text: string, file = false): string[] {
+  let record: Doc;
+  try {
+    record = parse(text);
+  } catch (error) {
+    if (error instanceof WhomError) return [error.message];
+    throw error;
+  }
+  const { meta } = record, problems: string[] = [];
+  const say = (problem: string): void => {
+    problems.push(problem);
+  };
+  const get = (key: string): MetaValue | null => meta.get(key) ?? null;
+
+  if (!VERSIONS.includes(str(get("whom")))) {
+    say(`front matter: \`whom\` must be ${VERSIONS.join(" or ")}`);
+  }
+  for (const key of ["owner", "as_of", "identity", "quotes"]) {
+    if (!meta.has(key) || meta.get(key) === "") {
+      say(`front matter: \`${key}\` is required`);
+    }
+  }
+  for (const key of ["as_of", "since", "fresh_until"]) {
+    if (truthy(get(key)) && !isDate(get(key))) {
+      say(`front matter: \`${key}\` must be a date, YYYY-MM-DD`);
+    }
+  }
+  if (isDate(get("since")) && isDate(get("as_of")) && order(str(get("since")), str(get("as_of"))) > 0) {
+    say("front matter: `since` is later than `as_of`; the values are known from a date on or before it");
+  }
+  for (const key of mistypedPin(meta)) {
+    say(`front matter: \`${key}\` is not \`pinned\`; the key is written in lower case, and this one pins nothing`);
+  }
+  const written = record.front.map(([key]) => key);
+  for (const key of new Set(written)) { // a set in JavaScript keeps the order the keys were first written in
+    const times = written.filter((one) => one === key).length;
+    if (times > 1) {
+      say(`front matter: \`${key}\` is there ${times} times; a key is written once`);
+    }
+  }
+  for (const [key, value] of record.front) {
+    if (LIST_KEYS.has(key) && value.startsWith("[") && !value.endsWith("]")) {
+      say(`front matter: \`${key}\` opens a list with \`[\` and does not close it with \`]\``);
+    } else if (LIST_KEYS.has(key) && value.includes(",") && !OPENS_LIST.test(value)) {
+      say(`front matter: \`${key}\` holds a comma and no brackets; a list is written \`[a, b]\``);
+    }
+  }
+  if (truthy(get("identity")) && !member(get("identity"), IDENTITY)) {
+    say(`front matter: \`identity\` must be one of ${[...IDENTITY].join(", ")}`);
+  }
+  if ((meta.get("quotes") ?? "") !== "" && !member(get("quotes"), QUOTES)) {
+    say("front matter: `quotes` must be no or yes");
+  }
+  if (meta.has("private") && meta.get("private") !== "yes") {
+    say("front matter: `private` must be yes, or left out");
+  }
+  for (const key of listOf(meta.get("pinned"))) {
+    if (!PERSON_KEYS.includes(strip(key).toLowerCase())) { // in any capitals, as a refresh reads a pin
+      say(`front matter: \`pinned\` lists \`${key}\`, which is not a person key (${PERSON_KEYS.join(", ")})`);
+    }
+  }
+  if (!record.title) {
+    say("the body must start with a `# ` title");
+  }
+  for (const [line, why] of record.headings) {
+    if (why === "name") {
+      say(`the heading \`${words(line).join(" ")}\` names a section and is not written exactly, as \`## Name\`. What is under it is kept `
+        + "out of every record; write `## Private` for private notes");
+    } else {
+      say(`the heading \`${words(line).join(" ")}\` ends the ${why} section: what follows it is not served. Only \`## \` and a name starts `
+        + "a section");
+    }
+  }
+  for (const line of record.standIns) {
+    say(`the line \`${line}\` is not a heading, so what follows it is served. Private notes go under \`## Private\``);
+  }
+  for (const [section, line] of record.bullets) {
+    say(`${section}: a list item starts with \`- \`; \`${clip(line, 20)}\` starts another way and is not read`);
+  }
+
+  if (member(get("identity"), KNOWN)) {
+    if (!truthy(get("name"))) {
+      say("front matter: a known person needs `name`");
+    }
+  } else if (member(get("identity"), IDENTITY)) {
+    if (meta.get("identity") === "ambiguous" && listOf(meta.get("candidates")).length < 2) {
+      say("front matter: an ambiguous answer lists at least two `candidates`");
+    }
+    if (record.sections.size) {
+      say("a record for an unknown or ambiguous person has no sections");
+    }
+  }
+
+  if (!file && member(get("identity"), KNOWN) && record.notes.length) {
+    say("a record for a known person holds no text outside its sections");
+  }
+  if (!file) {
+    for (const name of record.private) {
+      say(`\`## ${name}\` is not one of ${SECTIONS.join(", ")}. Private sections belong in the file and are removed before a record `
+        + "is handed to a program (`whom.py serve`)");
+    }
+    for (const key of meta.keys()) {
+      if (!DEFINED_KEYS.includes(key)) {
+        say(`front matter: \`${key}\` is not a key the format defines. The owner's own keys stay in the file`);
+      }
+    }
+    const newer = newIn02(meta, meta.has("private"));
+    if (str(get("whom")) === "0.1" && newer.length) {
+      say(`front matter: a 0.1 record may not hold ${newer.join(", ")}; a record that does says \`whom: 0.2\``);
+    }
+  }
+  const seen = record.order.filter((name) => SECTIONS.includes(name));
+  const sorted = [...seen].sort((a, b) => SECTIONS.indexOf(a) - SECTIONS.indexOf(b));
+  if (seen.some((name, n) => name !== sorted[n]) || seen.length !== new Set(seen).size) {
+    say(`the sections ${SECTIONS.join(", ")} must appear at most once each and in that order`);
+  }
+  for (const name of listOf(meta.get("omitted"))) {
+    if (!SECTIONS.includes(capitalize(name))) {
+      say(`front matter: \`omitted\` names an unknown section \`${name}\``);
+    } else if (record.sections.has(capitalize(name))) {
+      say(`front matter: \`omitted\` lists \`${name}\`, but that section is present`);
+    }
+  }
+
+  const needSources = (where: string, sources: Source[]): void => {
+    if (!sources.length) {
+      say(`${where}: every claim ends with a source and a date, like [mail 2026-11-17]`);
+    }
+  };
+
+  for (const section of ["Who", "History"]) {
+    (record.sections.get(section) ?? []).forEach((item, n) => {
+      needSources(`${section} line ${n + 1}`, claim(item.line)[2]);
+    });
+  }
+  (record.sections.get("History") ?? []).forEach((item, n) => {
+    const entry = readEntry(item);
+    // A change to the Private section is logged as that sentence alone: nothing of the notes goes with it.
+    if (privateLeak(item)) {
+      say(`History line ${n + 1}: an entry for a change to the private notes reads \`${PRIVATE_CHANGE}.\`, has one-word source `
+        + "labels and holds nothing else");
+    }
+    if (readChange(entry) && truthy(get("as_of")) && order(entry.date!, str(get("as_of"))) > 0) {
+      say(`History line ${n + 1}: a change entry is dated after \`as_of\`; a change is logged once it is made`);
+    }
+  });
+
+  const openIds = new Set<string>(), mutualIds = new Set<string>();
+  const opens = (record.sections.get("Open") ?? []).map(readOpen);
+  const mutual = (record.sections.get("Mutual") ?? []).map(readMutual);
+  opens.forEach((entry, n) => {
+    if (entry === null) {
+      say(`Open line ${n + 1}: expected \`O1 I will: what. (due 2026-11-30, from M1) [source date]\``);
+      return;
+    }
+    if (openIds.has(entry.id)) {
+      say(`Open: ${entry.id} is used twice`);
+    }
+    openIds.add(entry.id);
+    if (new Set(entry.marks).size > 1) {
+      say(`Open ${entry.id}: a line is marked \`done\` or \`dropped\`, not both`);
+    }
+    if (entry.due && !isDate(entry.due)) {
+      say(`Open ${entry.id}: \`due\` must be a date`);
+    }
+    if (entry.unknown.length) {
+      say(`Open ${entry.id}: did not understand \`${entry.unknown.join("`, `")}\`. The parentheses hold \`due DATE\`, \`from M1\`, \`done\`, \`dropped\` `
+        + "or `unconfirmed`");
+    }
+    needSources(`Open ${entry.id}`, entry.sources);
+  });
+
+  mutual.forEach((entry, n) => {
+    if (entry === null) {
+      say(`Mutual line ${n + 1}: expected \`M1 2026-11-17: the statement both people made.\``);
+      return;
+    }
+    const { id: ident, fields, status } = entry;
+    if (mutualIds.has(ident)) {
+      say(`Mutual: ${ident} is used twice`);
+    }
+    mutualIds.add(ident);
+    if (entry.word && !MUTUAL_WORDS.has(entry.word)) {
+      say(`Mutual ${ident}: \`${entry.word}\` is not a status word. The words are ${[...MUTUAL_WORDS].join(", ")}; an agreed entry has none`);
+    }
+    for (const key of fields.keys()) {
+      if (!MUTUAL_KEYS.has(key)) {
+        say(`Mutual ${ident}: unknown line \`${key}:\``);
+      }
+    }
+    for (const line of entry.unknown) {
+      say(`Mutual ${ident}: did not understand \`${line}\``);
+    }
+    const sides = ["mine", "theirs"].filter((side) => fields.has(side));
+    for (const side of sides) {
+      needSources(`Mutual ${ident} \`${side}\``, evidence(fields.get(side)!).sources);
+    }
+    // Agreement is never inferred from one side.
+    if (["agreed", "done", "superseded"].includes(status) && sides.length < 2) {
+      const what = status === "agreed" ? "an entry with no status word" : "`" + status + "`";
+      say(`Mutual ${ident}: ${what} needs evidence from both people (\`mine:\` and \`theirs:\`); with one it is \`proposed\``);
+    }
+    if (status === "proposed" && !sides.length) {
+      say(`Mutual ${ident}: a proposed entry needs \`mine:\` or \`theirs:\``);
+    }
+    if (status === "superseded" && !fields.has("superseded by")) {
+      say(`Mutual ${ident}: a superseded entry names its successor with \`superseded by:\``);
+    }
+    if (status === "done" && !splitSources(fields.get("done") ?? "")[1].length) {
+      say(`Mutual ${ident}: a \`done\` entry says what happened on a \`done:\` line, with a source`);
+    }
+    if (status !== "done" && fields.has("done")) {
+      say(`Mutual ${ident}: a \`done:\` line belongs on an entry marked \`done\``);
+    }
+    if (fields.has("match") && fields.get("match") !== matchCode(entry.statement, entry.date)) {
+      say(`Mutual ${ident}: \`match\` is not the code for this statement and date`);
+    }
+  });
+
+  const omitted = new Set(listOf(meta.get("omitted")).map((name) => name.toLowerCase()));
+  const trimmed = truthy(get("max_chars"));
+  for (const entry of mutual) {
+    if (!entry) continue;
+    for (const key of ["supersedes", "superseded by"]) {
+      const target = entry.fields.get(key);
+      if (target && !mutualIds.has(target) && !trimmed) {
+        say(`Mutual ${entry.id}: \`${key}: ${target}\` points at a Mutual entry that is not here`);
+      }
+    }
+  }
+  for (const entry of opens) {
+    if (!entry) continue;
+    if (entry.from && !mutualIds.has(entry.from) && !omitted.has("mutual") && !trimmed) {
+      say(`Open ${entry.id}: \`from ${entry.from}\` points at a Mutual entry that is not here`);
+    }
+  }
+
+  // In a file, the rule about quotes covers the record a program would be handed, not the private notes.
+  const handed = file && (record.private.length || record.notes.length) ? serve(text) : text;
+  if (meta.get("quotes") === "no" && quoted(bodyOf(handed))) {
+    say("`quotes` is no, but there is quoted text; set `quotes: yes` or remove the quotes");
+  }
+  // A header with every section left out is the floor: it may exceed a size limit too small to hold it.
+  // In Python a truth value is a whole number too: `max_chars: true` is a limit of 1.
+  const stated = meta.get("max_chars");
+  const limit = typeof stated === "boolean" ? Number(stated) : stated;
+  if ((typeof limit === "number" || typeof limit === "bigint") && size(text) > limit && record.sections.size) {
+    say(`the record is ${size(text)} characters, over its stated max_chars of ${limit}`);
+  }
+  return problems;
 }
 
 // ---------------------------------------------------------------- JSON view
 
 /** The JSON view of a record. Holds everything the format defines, and nothing private.
  *
- * `JSON.stringify` writes the value this returns. The command line writes it with `dumps`, which also keeps
- * the keys of each map of labels in the order whom.py has them.
+ * The command line writes the value this returns with `dumps`, as whom.py writes it. `JSON.stringify` writes
+ * it too, with two things to know. A map of labels (`person.labels.emails`) is a `Dict`, a `Map` that keeps
+ * the keys in the order whom.py has them: `JSON.stringify` writes it as an object, and code reads a label
+ * with `.get(value)`, not with brackets. A whole number past 2^53 (`max_chars: 9007199254740993`) is a
+ * `bigint`, which `JSON.stringify` refuses with a TypeError; `dumps` writes it in full.
  */
 export function toJson(text: string): Record<string, unknown> {
   const record = withoutLeaks(parse(text)); // the view of a file is the view of the record made from it
@@ -725,7 +1104,7 @@ export function toJson(text: string): Record<string, unknown> {
     if (meta.has(key)) out[key] = meta.get(key);
   }
   if (hasPrivate) out.private = true;
-  if (!known(get("identity"))) return out;
+  if (!member(get("identity"), KNOWN)) return out;
   out.who = (sections.get("Who") ?? []).map(readWho);
   out.history = (sections.get("History") ?? []).map((item) => {
     const entry = readEntry(item);
@@ -755,6 +1134,215 @@ export function toJson(text: string): Record<string, unknown> {
   return out;
 }
 
+// ---------------------------------------------------------------- writing
+
+/** A list item as it is written (SPEC section 3): between quotation marks when it needs them.
+ *
+ * The mark is `"`, or `'` for an item that holds a `"` and no `'`, so the
+ * item reads back whole. One that holds both marks and a comma has no
+ * way to be written as one item: WhomError, and not a list that reads back
+ * split in two.
+ */
+function listItem(item: string): string {
+  if (!ITEM_NEEDS_QUOTES.test(item)) return item;
+  if (item.includes('"') && item.includes("'") && item.includes(",")) {
+    throw new WhomError(`a list item that holds both quotation marks and a comma cannot be written: ${item}`);
+  }
+  const mark = item.includes('"') && !item.includes("'") ? "'" : '"';
+  return mark + item + mark;
+}
+
+function metaLine(key: string, value: MetaValue): string {
+  let written: string;
+  if (typeof value === "boolean") {
+    written = value ? "true" : "false";
+  } else if (Array.isArray(value)) {
+    written = "[" + value.map(listItem).join(", ") + "]";
+  } else if (typeof value === "string" && (scalar(value) !== value || NEEDS_QUOTES.test(value))) {
+    // Quoted: a string that would read back as something else (digits, true, a quoted string),
+    // and one that holds a comma, a colon or a bracket (SPEC section 3).
+    written = `"${value}"`;
+  } else {
+    written = String(value);
+  }
+  return `${key}: ${written}`;
+}
+
+/** Write a parsed document (what `parse` returns) as WHOM.md text: the four sections only, in order. */
+export function render(record: Doc): string {
+  // A document with no title is written `# None`, as whom.py writes it.
+  const lines = ["---", ...[...record.meta].map(([key, value]) => metaLine(key, value)), "---", "", `# ${record.title ?? "None"}`];
+  for (const note of record.notes) {
+    lines.push("", note);
+  }
+  for (const name of SECTIONS) {
+    const items = record.sections.get(name);
+    if (!items || !items.length) continue;
+    lines.push("", `## ${name}`);
+    for (const item of items) {
+      lines.push("- " + item.line, ...item.sub.map((sub) => "  - " + sub));
+    }
+  }
+  return lines.join("\n") + "\n";
+}
+
+/** The record made from a file: what may be handed to a program.
+ *
+ * It holds the four sections and the defined keys. The owner's private
+ * sections, their own front-matter keys, and any loose text outside list
+ * items are left behind. When the Private section holds anything, or the
+ * text already says `private: yes`, the record says `private: yes`, so a
+ * consumer knows it is partial. A History entry that tries to log a change to
+ * the private notes and holds more than the bare sentence is left behind too
+ * (`privateLeak`): the file keeps it and lint reports it there. It keeps
+ * the document's version, unless it holds something a 0.1 record may not;
+ * then it says 0.2 (`recordVersion`).
+ */
+export function serve(text: string): string {
+  const record = withoutLeaks(parse(text));
+  const hasPrivate = isPrivate(text, record.meta);
+  record.meta = new Map([...record.meta].filter(([key]) => DEFINED_KEYS.includes(key)));
+  record.meta.delete("private"); // written only as `yes`, and in one place
+  if (hasPrivate) {
+    record.meta = placePrivate(record.meta);
+  }
+  if (record.meta.has("whom")) {
+    record.meta.set("whom", recordVersion(record.meta.get("whom")!, record.meta, hasPrivate));
+  }
+  if (member(record.meta.get("identity") ?? null, KNOWN)) {
+    record.notes = [];
+  }
+  return render(record);
+}
+
+// ---------------------------------------------------------------- size limit
+
+/** Cut a record to at most `maxChars` characters, least important first.
+ *
+ * The order is fixed by the spec so two producers trim the same way. Whatever
+ * is dropped whole is named in `omitted`, so a reader can tell "left out"
+ * from "nothing known". Private content is removed first: trimming is for
+ * records about to be handed to a program. The record keeps the version of
+ * the text it was cut from, unless what is left needs 0.2 (`recordVersion`).
+ * A character is a code point (SPEC section 10).
+ */
+export function trim(text: string, maxChars: number | bigint): string {
+  const version = parse(text).meta.get("whom"); // serve may have raised it; the floor can drop the reason why
+  const record = parse(serve(text));
+  const { meta, sections } = record;
+  meta.set("max_chars", maxChars);
+  const omitted = [...listOf(meta.get("omitted"))];
+  const hadQuotes = quoted(bodyOf(render(record)));
+  const asOf = truthy(meta.get("as_of") ?? null) ? str(meta.get("as_of")!) : "";
+
+  const fits = (): boolean => {
+    if (omitted.length) {
+      meta.set("omitted", omitted);
+    }
+    if (hadQuotes && !quoted(bodyOf(render(record)))) {
+      meta.set("quotes", "no"); // trimming removed the last quoted text
+    }
+    return size(render(record)) <= maxChars;
+  };
+
+  const dropSection = (name: string): void => {
+    if (sections.delete(name) && !omitted.includes(name.toLowerCase())) {
+      omitted.push(name.toLowerCase());
+    }
+  };
+
+  const keep = <T>(name: string, predicate: (read: T) => boolean, reader: (item: Item) => T): void => {
+    const items = sections.get(name);
+    if (items) {
+      sections.set(name, items.filter((item) => predicate(reader(item))));
+      if (!sections.get(name)!.length) dropSection(name);
+    }
+  };
+
+  // A dated History entry later than the record's own date: on the calendar, not in the log.
+  const scheduled = (entry: Entry): boolean => Boolean(entry.date) && order(entry.date!, asOf) > 0;
+
+  const dropLog = (): void => {
+    // One log entry at a time until the record fits or the log is gone: the change entries, oldest first,
+    // then the interaction entries, oldest first. Oldest is by date; of two on one date, the lower in the
+    // file is the older. A clock time never orders entries.
+    while (!fits()) {
+      const history = sections.get("History") ?? [];
+      let first = -1, firstIsChange = false, firstDate = "";
+      for (let n = 0; n < history.length; n++) {
+        const entry = readEntry(history[n]!);
+        if (!entry.date || scheduled(entry)) continue;
+        const isChange = readChange(entry) !== null;
+        // Goes before the one found so far: a change entry before any other, then the older date, then the lower line.
+        if (first < 0 || (isChange !== firstIsChange ? isChange : order(entry.date, firstDate) <= 0)) {
+          [first, firstIsChange, firstDate] = [n, isChange, entry.date];
+        }
+      }
+      if (first < 0) return;
+      history.splice(first, 1);
+      if (!history.length) dropSection("History");
+    }
+  };
+
+  const stripSub = (keys: string[]): void => {
+    for (const item of sections.get("Mutual") ?? []) {
+      item.sub = item.sub.filter((sub) => !keys.includes(strip(before(sub, ":")).toLowerCase()));
+    }
+  };
+
+  const unquote = (): void => {
+    // Keep the pointer to the evidence, drop the words.
+    for (const item of sections.get("Mutual") ?? []) {
+      item.sub = item.sub.map((sub) => {
+        const key = strip(before(sub, ":")).toLowerCase();
+        if (sub.includes(":") && (key === "mine" || key === "theirs")) {
+          const sources = splitSources(splitOnce(sub, ":")[1])[1];
+          return `${key}: ${sources.map((source) => `[${source.label} ${source.date}]`).join(" ")}`;
+        }
+        return sub;
+      });
+    }
+  };
+
+  const shrinkHeader = (): void => {
+    // The floor: who the record is about and that everything else was left out.
+    for (const key of [...meta.keys()]) {
+      if (!HEADER_FLOOR.includes(key)) meta.delete(key);
+    }
+  };
+
+  const steps: (() => void)[] = [
+    dropLog,
+    () => keep("History", (entry) => entry.label === "Next" || scheduled(entry), readEntry),
+    () => keep("Open", (entry) => entry === null || entry.state === "open", readOpen),
+    () => keep("Mutual", (entry) => entry === null || entry.status !== "superseded", readMutual),
+    () => keep("Mutual", (entry) => entry === null || entry.status !== "done", readMutual),
+    () => stripSub(["instead of"]),
+    () => stripSub(["why", "match"]),
+    () => {
+      if (sections.has("Who")) sections.set("Who", sections.get("Who")!.slice(0, 1));
+    },
+    unquote,
+    () => keep("Mutual", (entry) => entry === null || entry.status !== "proposed", readMutual),
+    () => keep("Open", (entry) => entry === null || entry.confirmed, readOpen),
+    () => dropSection("Who"),
+    () => dropSection("History"),
+    () => dropSection("Mutual"),
+    () => dropSection("Open"),
+    shrinkHeader,
+  ];
+  if (!fits()) {
+    for (const step of steps) {
+      step();
+      if (fits()) break;
+    }
+  }
+  if (meta.has("whom") && version !== undefined) { // the record holds `whom` only when the text does
+    meta.set("whom", recordVersion(version, meta, meta.get("private") === "yes"));
+  }
+  return render(record);
+}
+
 // ---------------------------------------------------------------- command line
 
 /** The text of a file, read as whom.py reads it: UTF-8 or an error, a byte-order mark kept for `splitDocument`
@@ -779,15 +1367,42 @@ export function main(argv: string[]): number {
     process.stdout.write(matchCode(args[0]!, args[1]!) + "\n");
     return 0;
   }
+  if (command === "lint") {
+    const wholeFile = args.includes("--file");
+    const paths = args.filter((arg) => arg !== "--file");
+    let failed = false;
+    for (const path of paths) {
+      const problems = lint(slurp(path), wholeFile);
+      process.stdout.write(`${path}: ${problems.length ? `${problems.length} problem(s)` : "ok"}\n`);
+      for (const problem of problems) {
+        process.stdout.write("  - " + problem + "\n");
+      }
+      failed = failed || problems.length > 0;
+    }
+    return failed || !paths.length ? 1 : 0;
+  }
   if (command === "json") {
     process.stdout.write(dumps(toJson(slurp(args[0]))) + "\n");
     return 0;
   }
-  // Exit code 2, as for a command that is not known: whom.py exits 1 for a document it refuses, and a
+  if (command === "serve") {
+    process.stdout.write(serve(slurp(args[0])));
+    return 0;
+  }
+  if (command === "trim") {
+    if (args.length !== 3 || args[1] !== "--max-chars" || !IS_DIGIT.test(args[2]!)) {
+      process.stderr.write("usage: whom.ts trim FILE --max-chars N\n");
+      return 2;
+    }
+    const text = slurp(args[0]);
+    // What `str.isdigit` passes and `int()` does not read (a superscript two) stops whom.py here, with exit code 1.
+    if (!WHOLE_NUMBER.test(args[2]!)) throw new RangeError(`not a whole number: ${args[2]}`);
+    process.stdout.write(trim(text, toInt(args[2]!)));
+    return 0;
+  }
+  // Exit code 2, as for a command that is not known: whom.py exits 1 for a merge it refuses, and a
   // command this reader lacks must never pass for that.
-  process.stderr.write(command === "merge"
-    ? "whom.ts merge: this reader does not refresh files; whom.py does\n"
-    : `whom.ts ${command}: not in this reader yet\n`);
+  process.stderr.write("whom.ts merge: this reader does not refresh files; whom.py does\n");
   return 2;
 }
 

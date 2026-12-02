@@ -5,30 +5,41 @@ that `SPEC.md` can be implemented twice: it follows `whom.py`, the reference
 reader, function for function, and the conformance kit checks that the two give
 the same output. Where they disagree, `whom.py` and `SPEC.md` are right.
 
-It is one file with no dependencies. Node 24 or later runs it as it is, without
-a build step, because the file uses only TypeScript syntax that Node can strip.
+The reader is one file, `whom.ts`, and it needs no package to run. Node 24 or
+later runs it as it is, without a build step, because the file uses only
+TypeScript syntax that Node can strip. The other files here are for checking
+its types: `node.d.ts`, `tsconfig.json` and the two package files.
 
-## What it does today
+## What it does
 
 ```
+node ts/whom.ts lint [--file] FILE...     check records against the spec; with --file, check whole files
 node ts/whom.ts json FILE                 print the JSON view of a record
+node ts/whom.ts serve FILE                print the record a program may be handed: no private notes
+node ts/whom.ts trim FILE --max-chars N   print the record cut to fit N characters
 node ts/whom.ts match "STATEMENT" DATE    print a Mutual entry's match code
 ```
 
-`lint`, `serve` and `trim` are not in this reader yet: each prints one line on
-standard error and exits 2. `merge` is not planned for it: refreshing a file
-stays with `whom.py`.
+Each command prints on standard output what `whom.py` prints for it, byte for
+byte, and exits with the same code. `lint` words its problems as `whom.py`
+does. A size is counted
+in Unicode code points, as `SPEC.md` section 10 says, and not in the UTF-16
+units that the `length` of a JavaScript string counts.
 
-The module also exports `parse`, `toJson`, `splitLabel`, `readWho`,
-`readEntry`, `readChange`, `readOpen`, `readMutual` and `matchCode`, each with
-the meaning of the `whom.py` function of the same name.
+`merge` is not in this reader and is not planned for it: refreshing a file
+stays with `whom.py`. The command prints one line on standard error and exits 2.
+
+The module also exports `parse`, `lint`, `toJson`, `render`, `serve`, `trim`,
+`splitLabel`, `readWho`, `readEntry`, `readChange`, `readOpen`, `readMutual`
+and `matchCode`, each with the meaning of the `whom.py` function of the same
+name (`to_json` there is `toJson` here).
 
 ## Checking it
 
 Run the conformance kit against it, from the repository root:
 
 ```
-python3 conformance/run.py --reader "node ts/whom.ts" --ops json
+python3 conformance/run.py --reader "node ts/whom.ts" --ops lint,lint-file,serve,json,trim-900,trim-400
 ```
 
 Check the types. This needs `typescript`, the one development dependency:
