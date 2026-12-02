@@ -45,8 +45,9 @@ MUTANTS = {
          '            pass'),
     13: ('del sections["History"][-min(log)[2]]',
          'del sections["History"][-max(log)[2]]'),
-    14: ('    for key in ("fresh_until", "query", "candidates", "max_chars", "omitted", "purpose"):',
-         '    out["everything"] = dict(meta)\n    for key in ("fresh_until", "query", "candidates", "max_chars", "omitted", "purpose"):'),
+    14: ('    for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):',
+         '    out["everything"] = dict(meta)\n'
+         '    for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):'),
     15: ('    match = LABEL.match(text)\n    if match:\n        return match.group(1), match.group(2)',
          '    match = LABEL.match(text)\n    if False:\n        return match.group(1), match.group(2)'),
     16: ('        if entry is not None and entry["state"] != "open":\n            # The owner marked this line.',

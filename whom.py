@@ -40,7 +40,8 @@ DEFINED_KEYS = ("whom", "owner", "as_of", "since", "fresh_until", "identity", "q
 PERSON_KEYS = ("name", "emails", "phones", "handles", "org", "title", "uid")
 # The bookkeeping keys a program rewrites when it refreshes a file. `owner` is not one: a refresh never changes it.
 PROGRAM_KEYS = ("whom", "as_of", "fresh_until", "identity", "quotes", "purpose")
-HEADER_FLOOR = ("whom", "owner", "as_of", "identity", "quotes", "name", "query", "candidates", "max_chars", "omitted")
+HEADER_FLOOR = ("whom", "owner", "as_of", "identity", "quotes", "name", "query", "candidates", "private", "max_chars",
+                "omitted")
 
 DATE = r"\d{4}-\d{2}-\d{2}"
 TAG = re.compile(r"\[([^\[\]]+?) (%s)\]" % DATE)
@@ -290,6 +291,17 @@ def match_code(statement, date):
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
+def _private(text, meta):
+    """Whether the record made from this document says `private: yes` (SPEC section 3).
+
+    It does when the Private section holds a line that is not blank, or when
+    the document already says so. A mark once written stays: a wrong one costs
+    little, and a lost one hides that the record is partial.
+    """
+    return meta.get("private") == "yes" or any(
+        line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines)
+
+
 # ---------------------------------------------------------------- lint
 
 def lint(text, file=False):
@@ -444,9 +456,11 @@ def to_json(text):
         "quotes": meta.get("quotes"),
         "person": {k: meta[k] for k in PERSON_KEYS if k in meta},
     }
-    for key in ("fresh_until", "query", "candidates", "max_chars", "omitted", "purpose"):
+    for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):
         if key in meta:
             out[key] = meta[key]
+    if _private(text, meta):
+        out["private"] = True
     if meta.get("identity") not in KNOWN:
         return out
     out["who"] = [read_who(i) for i in sections.get("Who", [])]
@@ -519,14 +533,15 @@ def serve(text):
 
     It holds the four sections and the defined keys. The owner's private
     sections, their own front-matter keys, and any loose text outside list
-    items are left behind. When the Private section holds anything, the
-    record says `private: yes`, so a consumer knows it is partial.
+    items are left behind. When the Private section holds anything, or the
+    text already says `private: yes`, the record says `private: yes`, so a
+    consumer knows it is partial.
     """
     record = parse(text)
+    private = _private(text, record["meta"])
     record["meta"] = {k: v for k, v in record["meta"].items() if k in DEFINED_KEYS}
-    # `private` is worked out from the Private section. A `private:` line in the file is not believed.
-    record["meta"].pop("private", None)
-    if any(line.strip() for name, lines in _segments(_split(text)[1]) if name == "Private" for line in lines):
+    record["meta"].pop("private", None)  # written last, and only as `yes`
+    if private:
         record["meta"]["private"] = "yes"
     if record["meta"].get("identity") in KNOWN:
         record["notes"] = []

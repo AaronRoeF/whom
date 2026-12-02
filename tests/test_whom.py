@@ -107,6 +107,16 @@ class JsonView(unittest.TestCase):
         for retired in ("holder", "subject", "known", "tier", "budget", "owed"):
             self.assertNotIn(retired, self.view)
 
+    def test_private_since_and_pinned_are_reported(self):
+        maya = read("maya-torres.whom.md")
+        for key in ("private", "since", "pinned"):
+            self.assertNotIn(key, whom.to_json(maya))
+        self.assertIs(whom.to_json(whom.serve(FILE))["private"], True)
+        self.assertIs(whom.to_json(FILE)["private"], True)  # the view of a file is the view of its record
+        dated = swap(maya, "as_of: 2026-11-28\n", "as_of: 2026-11-28\nsince: 2025-03-02\npinned: [title]\n")
+        view = whom.to_json(dated)
+        self.assertEqual((view["since"], view["pinned"]), ("2025-03-02", ["title"]))
+
     def test_every_claim_keeps_its_source(self):
         for section in ("who", "history"):
             for claim in self.view[section]:
@@ -1030,9 +1040,21 @@ class WholeFile(unittest.TestCase):
         self.assertEqual(whom.parse(text)["meta"]["pinned"], ["title"])
         self.assertIn("\npinned: [title]\n", whom.serve(text))
 
-    def test_a_private_key_in_the_file_is_not_believed(self):
-        text = swap(read("maya-torres.whom.md"), "quotes: no\n", "quotes: no\nprivate: yes\n")
-        self.assertNotIn("private:", whom.serve(text))
+    def test_private_yes_sticks_when_a_record_is_served_again(self):
+        record = whom.serve(FILE)
+        self.assertIn("\nprivate: yes\n", record)
+        self.assertNotIn("\n## Private\n", record)  # the mark is all that is left of the notes
+        self.assertEqual(whom.serve(record), record)
+        said = swap(read("maya-torres.whom.md"), "quotes: no\n", "quotes: no\nprivate: yes\n")
+        self.assertIn("\nprivate: yes\n", whom.serve(said))
+
+    def test_private_yes_survives_the_trim_floor(self):
+        for text in (FILE, whom.serve(FILE)):
+            cut = whom.trim(text, 10)
+            self.assertEqual(sorted(whom.to_json(cut)["omitted"]), ["history", "mutual", "open", "who"])
+            self.assertNotIn("fresh_until", cut)  # the header was cut to the floor
+            self.assertIn("\nprivate: yes\n", cut)
+            self.assertEqual(whom.lint(cut), [])
 
     def test_the_json_view_and_a_trimmed_record_never_include_private_content(self):
         self.assertIn("pressure", FILE)

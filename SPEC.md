@@ -103,7 +103,7 @@ comma, a colon, or a bracket. Nested structures are not used.
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
 | `pinned` | no | List of person keys that only the owner changes, such as `[title]`. |
-| `private` | no | `yes` in a record made from a file whose Private section holds at least one line that is not blank (section 11.1). The program that makes the record writes it. A `private` key in the file is ignored. |
+| `private` | no | `yes` when the record is partial: the file it was made from holds private notes (section 11.1). |
 
 A record MUST NOT contain other keys. A file MAY. They are the owner's
 (section 11).
@@ -119,9 +119,15 @@ The defined keys are of two kinds:
   `fresh_until`, `identity`, `quotes`, `query`, `candidates`, `max_chars`,
   `omitted` and `purpose`. They are the program's. A refresh writes them.
 
-`owner`, `since` and `pinned` are neither kind. A refresh never changes them.
-`private` is neither kind either: it is written only when a record is made
-from a file.
+`owner`, `since`, `pinned` and `private` are neither kind. A refresh never
+changes them.
+
+`private: yes` tells a consumer that the record is partial. A program that
+makes a record MUST write it when the document's Private section holds at
+least one line that is not blank, or when the document already says
+`private: yes`. A record keeps it when it is served again or cut to a size
+limit (section 10). The mark is never taken away: a wrong one costs little,
+and a lost one hides that the record is partial.
 
 `fresh_until` is written by the program that refreshes the file. The owner
 decides how often a tool refreshes the file, and the tool writes the date
@@ -573,7 +579,8 @@ step drops everything it names at once:
 14. The Mutual section.
 15. The Open section.
 16. Every front-matter key except `whom`, `owner`, `as_of`, `identity`,
-    `quotes`, `name`, `query`, `candidates`, `max_chars` and `omitted`.
+    `quotes`, `name`, `query`, `candidates`, `private`, `max_chars` and
+    `omitted`.
 
 Scheduled entries and `Next:` lines stay until the whole History section
 goes.
@@ -735,7 +742,8 @@ It contains nothing that is not in the record.
 {
   "whom", "owner", "as_of", "identity", "quotes",
   "person":   { "name", "emails", "phones", "handles", "org", "title", "uid" },
-  "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose",
+  "since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned",
+  "private": true,
   "who":      [ { "label", "text", "confirmed": true | false, "sources": [ { "label", "date" } ] } ],
   "history":  [ { "label", "date", "time", "text", "confirmed": true | false, "sources" } ],
   "open":     [ { "id", "by": "me" | "them", "text", "state": "open" | "done" | "dropped",
@@ -760,6 +768,9 @@ It contains nothing that is not in the record.
   `done` is null unless the entry is marked `done`.
 - A record whose identity is `unknown` or `ambiguous` has none of the four
   section arrays.
+- `private` is `true` when the record says `private: yes`, and absent
+  otherwise. The JSON view of a file is the JSON view of the record made
+  from it, so it says `private` when the file holds private notes.
 
 ## 13. Serving records
 
