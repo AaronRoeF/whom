@@ -787,13 +787,14 @@ def trim(text, max_chars):
         return bool(entry["date"]) and entry["date"] > as_of
 
     def drop_log():
-        # One log entry at a time, oldest first, until the record fits or the log is gone.
+        # One log entry at a time until the record fits or the log is gone: the change entries, oldest first,
+        # then the interaction entries, oldest first. Of two on one date, the lower in the file is the older.
         while not fits():
-            log = [(entry["date"], entry["time"] or "", -n) for n, entry in
+            log = [(read_change(entry) is None, entry["date"], entry["time"] or "", -n) for n, entry in
                    enumerate(read_entry(i) for i in sections.get("History", [])) if entry["date"] and not scheduled(entry)]
             if not log:
                 return
-            del sections["History"][-min(log)[2]]
+            del sections["History"][-min(log)[3]]
             if not sections["History"]:
                 drop_section("History")
 

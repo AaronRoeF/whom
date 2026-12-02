@@ -380,6 +380,16 @@ class Requirements(unittest.TestCase):
         self.assertIn('\nphones: ["+1 555 0187"]\n', merged)
         self.assertIn("\norg: Fernlight\n", merged)
 
+    def test_r29_change_entries_go_before_interaction_entries(self):
+        text = maya_file(["- 2026-11-25: Changed title from Founder to CEO. [contacts 2026-11-25]",
+                          "- 2026-11-21: Call about pricing for clinic chains. [calendar 2026-11-21]"], title="CEO")
+        served = whom.serve(text)
+        self.assertIn("- 2026-11-25: Changed title from Founder to CEO.", served)  # newer than the call
+        self.assertIn("- 2026-11-21: Call about pricing for clinic chains.", served)
+        cut = whom.trim(text, len(served) - 1)
+        self.assertNotIn("Changed title", cut)
+        self.assertIn("Call about pricing for clinic chains", cut)
+
 
 # ---------------------------------------------------------------- README and tests stay in step
 

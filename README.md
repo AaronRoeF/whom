@@ -392,6 +392,7 @@ requirement to prove each test can fail. The full format is in
 - **R26.** WHEN a program changes a person key, the program SHALL add a change entry to the History log that holds the old value, the new value, the source and the date.
 - **R27.** IF a source gives no date for a value, THEN the program SHALL use that value only to fill a person key that has no value or to add an item a list key does not hold.
 - **R28.** IF the fresh record has no value for a person key the file holds, THEN the program SHALL leave that key unchanged.
+- **R29.** WHILE a record is over its size limit, the program SHALL drop change entries before interaction entries.
 
 ## What a file should hold
 

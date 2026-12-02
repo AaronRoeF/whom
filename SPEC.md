@@ -670,8 +670,9 @@ Unicode code point. The producer drops material in this order and stops as
 soon as the record fits. Step 1 drops one log entry at a time. Every other
 step drops everything it names at once:
 
-1. Log entries (dated History entries that are not scheduled), oldest
-   first, one at a time.
+1. Log entries (dated History entries that are not scheduled), one at a
+   time: change entries first, oldest first, then interaction entries
+   (the other log entries), oldest first.
 2. The remaining History lines that are not scheduled entries and not
    `Next:` lines.
 3. Open lines marked `done` or `dropped`.
