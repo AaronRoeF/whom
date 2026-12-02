@@ -106,7 +106,7 @@ list. A consumer MUST NOT read one as a number or as `true`/`false`:
 | `max_chars` | no | The size limit this record was cut to, in characters (section 10). |
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
-| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. |
+| `pinned` | no | List of person keys that only the owner changes, such as `[title]`. Each item MUST be a person key, spelled as below; `whom.py lint` reports any other. |
 | `private` | no | `yes` when the record is partial: the file it was made from has a Private section with content (section 11.1). |
 
 A record MUST NOT contain other keys. A file MAY. They are the owner's
@@ -343,9 +343,14 @@ sentences:
   up to the first `` ` to ``. A producer MUST NOT write a change entry
   that does not read back as the change it records; an old value that
   contains `` ` to `` cannot be written in one.
-- A consumer finds the newest change to a key by date, among the change
-  entries that are confirmed and not dated after `as_of`. Of two with the
-  same date, the one higher in the file is the newer.
+- A consumer finds the newest change to a key among the change entries
+  that are confirmed and not dated after `as_of`. The order is one rule,
+  the same one a refresh writes the log in (section 11.3) and a size limit
+  cuts it in (section 10): by date, then by time, then by place in the
+  file. Of two entries with the same date, the one with the later time is
+  the newer, and an entry with no time comes after the timed ones. Of two
+  with the same date and time, or the same date and no time, the one
+  higher in the file is the newer.
 - The date a value dates from is the date of that newest change entry for
   its key. With no change entry it is `since`, and with no `since` it is
   `as_of`.
@@ -813,9 +818,14 @@ A program that refreshes a file:
   first and then the owner's in the order they had; dated entries, newest
   first. Of its own labeled lines, the `Changed:` lines come last, in the
   order section 3 lists the person keys. A change entry the program writes
-  goes above the other entries of its date, so the newest change to a key
-  is the highest (section 5.2). Text in History that is not a list item
-  stays at the top of the section.
+  MUST read as the newest change to its key by the rule of section 5.2.
+  It goes above the other entries of its date and time. When the file
+  already has a change entry for the key on that date with a time, the new
+  entry takes the latest such time, or its own if that is later, since an
+  entry with no time would come after a timed one. Text in History that is
+  not a list item stays at the top of the section.
+- MUST NOT change the `# ` heading, even when `name` changes. The heading
+  is the owner's line.
 - MUST NOT add an Open line or a labeled History line without
   `unconfirmed`. A line without the mark is the owner's.
 - MUST NOT add an Open line marked `done` or `dropped`.
@@ -846,6 +856,11 @@ value it had stays in the log.
 Two values are the same when they match apart from case and white space.
 Items of a list are compared by value: a label (section 3) does not count.
 A key has no value when it is absent or its value is empty.
+
+The program reads the file's change entries up to the fresh record's
+`as_of`, the day of the refresh, not up to the file's own `as_of`: an entry
+logged since the file was last refreshed is part of the log (above), and it
+dates its key.
 
 The program applies these rules to each person key, in this order.
 
@@ -882,14 +897,24 @@ None of the rules below applies to a pinned key.
 
 **2. The owner's edit is logged first.** The owner changes a person key by
 typing over it, and does nothing else. The program finds the edit by
-comparing the file's value with the value a program last wrote:
+comparing the file's value with the value a program last wrote. It can do
+so only when it knows that value, from the log or from the producer:
 
+- The value last written to a single-value key is the new value of the
+  key's newest change entry, and no value when that entry is a `Removed`.
 - A producer SHOULD keep, for each file it refreshes, the value of each
-  person key as it last wrote it. These are the last-seen values.
-- For a key with no last-seen value, the value last written is the new
-  value of the key's newest change entry, and no value when that entry is
-  a `Removed`. This is for a single-value key only. With no change entry
-  either, the file's value is its baseline and there is no edit to find.
+  person key as it last wrote it. These are the last-seen values. For a
+  key with no change entry, the value last written is the last-seen value.
+  Where the log and a last-seen value disagree, the log is right: the
+  last-seen value is out of date.
+- With no change entry and no last-seen value, the file's value is its
+  baseline. An edit the owner made to it cannot be told from the value the
+  file started with, so it is not logged, and a cleared value is filled
+  again. A list key has no log fallback: without a last-seen value, an
+  item the owner took out is added back. This is why a producer SHOULD
+  keep last-seen values.
+- A last-seen value is text. A producer that kept a number where the file
+  holds text (`7` for `007`) has the same value, not an edit.
 - When the two differ, the program MUST add a change entry with the source
   label `owner`, dated the fresh record's `as_of`: `Changed` from the value
   last written to the file's value, `Removed` when the owner cleared the
@@ -897,12 +922,10 @@ comparing the file's value with the value a program last wrote:
 - For a list key with a last-seen value, the program MUST add an `Added`
   entry for each item the file lists and the last-seen list does not, and
   a `Removed` entry for each item the last-seen list has and the file does
-  not.
-- The program MUST NOT add an entry the log already gives: the newest
-  change entry for the key gives the file's value, or, for an item, the
-  newest change entry that names it is an `Added` and the file lists it,
-  or a `Removed` and the file does not. So an edit is logged once, even by
-  a program whose last-seen values are out of date.
+  not. It MUST NOT add an entry the log already gives: the newest change
+  entry that names the item is an `Added` and the file lists it, or a
+  `Removed` and the file does not. So an edit is logged once, even by a
+  program whose last-seen values are out of date.
 
 ```
 - 2026-12-01: Changed title from CEO to Chair. [owner 2026-12-01]
@@ -915,13 +938,16 @@ after it to change the key again.
 History is dated evidence. It counts as section 5.2 says: it is confirmed
 and is not dated after the fresh record's `as_of`. The fresh value is dated
 when the fresh record's newest change entry for the key gives that value as
-its new value. The date of the evidence is the date of that entry.
+its new value. The date of the evidence is the date of that entry. A change
+entry with the source label `owner` is not evidence, and the value it gives
+is undated: only a refresh writes that label, for an edit it found in the
+file, so a fresh record cannot pass as the owner.
 
 - Evidence dated later than the date the file's value dates from (section
   5.2) replaces the value. Evidence of the same date or an earlier one
   MUST NOT replace it, and then nothing is written.
-- The program MUST write a change entry with the date and the source tags
-  of the evidence. Its old value MUST be the value the file held, never
+- The program MUST write a change entry with the date, the time if there
+  is one, and the source tags of the evidence. Its old value MUST be the value the file held, never
   the old value the fresh entry states. The entry is a `Changed`, or a
   `Set` when the key had no value.
 
@@ -972,7 +998,8 @@ as refreshing it once.
 `whom.py merge FILE FRESH [--last-seen PATH]` implements these rules. PATH
 names a JSON object that maps a person key to its last-seen value: text,
 or a list of text for `emails`, `phones` and `handles`. A key the object
-lacks has no last-seen value.
+lacks has no last-seen value. The command exits with status 2 when PATH
+cannot be read or does not hold a JSON object.
 
 ## 12. JSON view
 

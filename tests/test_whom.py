@@ -74,6 +74,11 @@ def pin(text, keys):
     return swap(re.sub(r"(?m)^whom: .*$", "whom: 0.2", text, count=1), "\n---\n", "\npinned: [%s]\n---\n" % keys)
 
 
+def _pinned(keys):
+    """The Maya file with `pinned: [keys]`, not linted: for a list that lint should refuse."""
+    return swap(maya_file(), "title: Founder\n", "title: Founder\npinned: [%s]\n" % keys)
+
+
 def history_kinds(view):
     """Each History line of a JSON view as "summary", "labelled" or "dated"."""
     return ["dated" if h["date"] else "labelled" if h["label"] else "summary" for h in view["history"]]
@@ -1272,6 +1277,72 @@ class Evidence(unittest.TestCase):
         self.assertEqual(self.log(merged), ["- 2026-12-01: Changed title from COO to Chair. [owner 2026-12-01]", older])
         self.assertEqual(whom.changes(whom.parse(merged), "title")[0]["new"], "Chair")
 
+    def test_the_files_log_counts_up_to_the_day_of_the_refresh(self):
+        # The file's `as_of` (11-28) is behind its own log: a change entry of 11-30, written since.
+        board = "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n"
+        newer = "- 2026-11-30: Changed title from Founder to CEO. [contacts 2026-11-30]"
+        file = swap(maya_file(title="CEO"), board, board + newer + "\n")
+        stale = maya_fresh("- 2026-11-29: Changed title from Chair to Founder. [contacts 2026-11-29]")
+        once = whom.merge(file, stale)
+        self.assertIn("\ntitle: CEO\n", once)
+        self.assertEqual(self.log(once), [newer])
+        self.assertEqual(whom.merge(once, stale), once)
+        # An owner's removal logged after `as_of` stands against an undated value.
+        gone = "- 2026-11-30: Removed Founder from title. [owner 2026-11-30]"
+        once = whom.merge(swap(maya_file(title=None), board, board + gone + "\n"), maya_fresh())
+        self.assertNotIn("\ntitle:", once)
+        self.assertEqual(self.log(once), [gone])
+        # An entry dated after the refresh is still no change.
+        file = swap(maya_file(title="CEO"), board, board + "- 2026-12-05: Changed title from Founder to CEO. [contacts 2026-12-05]\n")
+        self.assertIn("\ntitle: Founder\n", whom.merge(file, stale))
+
+    def test_a_refresh_is_stable_when_a_timed_change_entry_shares_its_date(self):
+        timed = "- 2026-12-01 09:00: Changed title from Founder to CEO. [contacts 2026-12-01]"
+        once = whom.merge(maya_file([timed], title="Chair", as_of="2026-12-01"), maya_fresh())
+        # The owner's entry takes the time of the entry it follows, so it reads as the newer of the two.
+        edit = "- 2026-12-01 09:00: Changed title from CEO to Chair. [owner 2026-12-01]"
+        self.assertEqual([line for line in once.splitlines() if "title from" in line], [edit, timed])
+        self.assertEqual(whom.changes(whom.parse(once), "title")[0]["new"], "Chair")
+        self.assertEqual(whom.merge(whom.merge(once, maya_fresh()), maya_fresh()), once)
+        self.assertEqual(whom.lint(once, file=True), [])
+        # Timed evidence keeps its time, and an owner's edit of the same day still reads as the newer.
+        fresh = maya_fresh("- 2026-12-01 10:30: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO")
+        once = whom.merge(maya_file(), fresh)
+        self.assertIn("- 2026-12-01 10:30: Changed title from Founder to CEO. [contacts 2026-12-01]", once)
+        self.assertEqual(whom.merge(once, fresh), once)
+        edited = whom.merge(swap(once, "title: CEO", "title: Chair"), fresh)
+        self.assertIn("- 2026-12-01 10:30: Changed title from CEO to Chair. [owner 2026-12-01]", edited)
+        self.assertIn("\ntitle: Chair\n", edited)
+        self.assertEqual(whom.merge(edited, fresh), edited)
+
+    def test_the_log_says_what_was_last_written_before_a_last_seen_value_does(self):
+        file = maya_file(["- 2026-11-01: Changed title from Founder to CEO. [contacts 2026-11-01]"], title="Chair")
+        merged = whom.merge(file, maya_fresh(), last_seen={"title": "Founder"})  # out of date: the log says CEO
+        self.assertIn("- 2026-12-01: Changed title from CEO to Chair. [owner 2026-12-01]", merged)
+        self.assertNotIn("from Founder to Chair", merged)
+
+    def test_a_last_seen_number_is_compared_as_the_text_the_file_holds(self):
+        file = swap(maya_file(), "title: Founder\n", "title: Founder\nuid: 007\nhandles: [007]\n")
+        for seen in ({"uid": 7, "handles": [7]}, {"uid": "007", "handles": ["007"]}):
+            self.assertEqual(self.log(whom.merge(file, maya_fresh(), last_seen=seen)), [], seen)
+        self.assertEqual(self.log(whom.merge(file, maya_fresh(), last_seen={"uid": 8})),
+                         ["- 2026-12-01: Changed uid from 8 to 007. [owner 2026-12-01]"])
+
+    def test_evidence_that_says_owner_is_not_evidence(self):
+        fresh = maya_fresh("- 2026-12-01: Changed title from Founder to CEO. [owner 2026-12-01]", title="CEO")
+        merged = whom.merge(maya_file(), fresh)
+        self.assertIn("\ntitle: Founder\n", merged)  # the value is undated, and an undated value replaces nothing
+        self.assertEqual(self.log(merged), [])
+        fresh = maya_fresh("- 2026-12-01: Added m@home.example to emails. [contacts 2026-12-01] [owner 2026-12-01]",
+                           emails="[maya@fernlight.example, m@home.example]")
+        self.assertEqual(self.log(whom.merge(maya_file(), fresh)), ["- 2026-12-01: Added m@home.example to emails. [refresh 2026-12-01]"])
+
+    def test_lint_reports_a_pinned_entry_that_is_not_a_person_key(self):
+        self.assertEqual(whom.lint(maya_file(pinned="[title, emails]"), file=True), [])
+        for wrong in ("Title", "owner", "nickname"):
+            problems = whom.lint(_pinned(wrong), file=True)
+            self.assertTrue(any("pinned" in p and wrong in p for p in problems), (wrong, problems))
+
     def test_an_owner_edit_is_found_from_the_last_seen_value_when_the_log_has_none(self):
         merged = whom.merge(maya_file(title="Chair"), maya_fresh(self.CEO, title="CEO"), last_seen={"title": "Founder"})
         self.assertEqual(self.log(merged), ["- 2026-12-01: Changed title from Founder to Chair. [owner 2026-12-01]"])
@@ -1591,7 +1662,8 @@ class CommandLine(unittest.TestCase):
             code, out, _ = self.run_main("merge", paths[0], paths[1])
             self.assertEqual((code, out), (0, whom.merge(maya_file(title=None), maya_fresh())))
             for wrong in (("merge", paths[0]), ("merge", paths[0], paths[1], "--last-seen"),
-                          ("merge", paths[0], paths[1], "--last-seen", paths[3])):
+                          ("merge", paths[0], paths[1], "--last-seen", paths[3]),
+                          ("merge", paths[0], paths[1], "--last-seen", os.path.join(directory, "no-such.json"))):
                 code, out, err = self.run_main(*wrong)
                 self.assertEqual((code, out), (2, ""), wrong)
                 self.assertIn("--last-seen", err)
@@ -1692,6 +1764,16 @@ class Changes(unittest.TestCase):
         self.assertEqual([c["new"] for c in whom.changes(record, "emails")], ["maya@new.example (work)"])
         self.assertEqual(whom.changes(record, "org"), [])
         self.assertEqual([c["date"] for c in whom.changes(record, None)], ["2026-11-10"])  # the Private changes
+
+    def test_of_two_changes_on_one_date_the_one_with_the_later_time_is_current(self):
+        maya = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                    "- 2026-11-27: Changed title from COO to Chair. [contacts 2026-11-27]\n"
+                    "- 2026-11-27 09:00: Changed title from Founder to CEO. [contacts 2026-11-27]\n"
+                    "- 2026-11-27 14:00: Changed title from CEO to COO. [contacts 2026-11-27]\n")
+        self.assertEqual(whom.lint(maya), [])
+        # By date, then by time, then by place in the file. An entry with no time comes after the timed ones of its date.
+        self.assertEqual([(c["time"], c["new"]) for c in whom.changes(whom.parse(maya), "title")],
+                         [("14:00", "COO"), ("09:00", "CEO"), (None, "Chair")])
 
     def test_an_unconfirmed_change_entry_does_not_date_a_value(self):
         text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",

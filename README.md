@@ -279,10 +279,14 @@ private.
     you have.
   - **A missing value removes nothing.** A list of addresses or numbers
     only gains items.
-  - **You edit a value by typing over it.** There's nothing else to do.
-    The next refresh logs your edit with the source `owner`, and a program
-    then needs newer evidence to change it. Clear a value and it stays
-    cleared the same way.
+  - **You edit a value by typing over it.** There's nothing else to do
+    in the file. The next refresh logs your edit with the source `owner`,
+    and a program then needs newer evidence to change it. Clear a value
+    and it stays cleared the same way. This works when the program knows
+    what it last wrote: the log has a change entry for that key, or the
+    tool keeps the values it last wrote and passes them (`--last-seen`).
+    Without either, the program can't tell your edit from the value the
+    file started with. A good tool keeps them.
   - **Pin a key that must never change by itself:** `pinned: [title]`.
     When a program finds a different value for a pinned key, it leaves
     yours and adds a `Changed:` line to History, marked `unconfirmed`:
@@ -386,7 +390,7 @@ requirement to prove each test can fail. The full format is in
 
 - **R25.** WHEN a program records a change to the Private section, the program SHALL write an entry that holds no text from the Private section.
 - **R26.** WHEN a program changes a person key, the program SHALL add a change entry to the History log that holds the old value, the new value, the source and the date.
-- **R27.** IF a source gives no date for a value, THEN the program SHALL use that value only to fill a person key that has no value.
+- **R27.** IF a source gives no date for a value, THEN the program SHALL use that value only to fill a person key that has no value or to add an item a list key does not hold.
 - **R28.** IF the fresh record has no value for a person key the file holds, THEN the program SHALL leave that key unchanged.
 
 ## What a file should hold

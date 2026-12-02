@@ -336,25 +336,28 @@ def private_change_line(date, source):
     return "- %s: %s. [%s %s]" % (date, PRIVATE_CHANGE, source, date)
 
 
-def changes(record, key):
+def changes(record, key, as_of=None):
     """The change entries for `key` in a parsed record, newest first. `key` None gives the Private changes.
 
-    Each is what `read_change` gives, with the entry's `date` and `sources`. The log is newest first: of two
-    entries with one date, the one higher in the file is the newer. An entry marked `unconfirmed` is something
-    to check, and one dated after `as_of` has not happened: neither is a change.
+    Each is what `read_change` gives, with the entry's `date`, `time` and `sources`. Newest is by date, then by
+    time, then by place in the file: of two entries with one date and time, the higher one is the newer, and
+    an entry with no time comes after the timed ones of its date. This is the order a refresh writes the log
+    in. An entry marked `unconfirmed` is something to check, and one dated after `as_of` has not happened:
+    neither is a change. `as_of` is the record's own unless one is given: a refresh reads the file's log up
+    to the day of the refresh.
     """
-    found, as_of = [], str(record["meta"].get("as_of") or "")
+    found, as_of = [], str(as_of or record["meta"].get("as_of") or "")
     for item in record["sections"].get("History", []):
         entry = read_entry(item)
         change = read_change(entry)
         if change and change["key"] == key and entry["confirmed"] and not (as_of and entry["date"] > as_of):
-            found.append(dict(change, date=entry["date"], sources=entry["sources"]))
-    return sorted(found, key=lambda change: change["date"], reverse=True)  # stable: file order within a date
+            found.append(dict(change, date=entry["date"], time=entry["time"], sources=entry["sources"]))
+    return sorted(found, key=lambda change: (change["date"], change["time"] or ""), reverse=True)  # stable
 
 
-def value_date(record, key):
+def value_date(record, key, as_of=None):
     """The date the value of `key` dates from: its newest change entry, else `since`, else `as_of`."""
-    found = changes(record, key)
+    found = changes(record, key, as_of)
     if found:
         return found[0]["date"]
     dated = record["meta"].get("since") or record["meta"].get("as_of")
@@ -491,6 +494,9 @@ def lint(text, file=False):
         say("front matter: `quotes` must be no or yes")
     if "private" in meta and meta["private"] != "yes":
         say("front matter: `private` must be yes, or left out")
+    for key in meta.get("pinned") or []:
+        if key not in PERSON_KEYS:
+            say("front matter: `pinned` lists `%s`, which is not a person key (%s)" % (key, ", ".join(PERSON_KEYS)))
     if not record["title"]:
         say("the body must start with a `# ` title")
 
@@ -914,10 +920,38 @@ def _item(item):
     return _same(split_label(str(item))[0])
 
 
-def _logged(date, key, kind, old, new, sources):
-    """The change entry `merge` writes: `change_line`, with every source tag given. Raises WhomError as it does."""
+def _logged(log, date, time, key, kind, old, new, sources):
+    """The change entry `merge` writes: `change_line`, with every source tag given. Raises WhomError as it does.
+
+    The entry must read as the newest change to its key. `log` holds the key's change entries in the file. When
+    one of its date has a time, the entry takes the latest such time, or its own `time` if that is later: an
+    entry with no time would come after a timed one (`changes`).
+    """
     line = change_line(date, key, kind, old, new, sources[0]["label"])
-    return line[: _tag_run(line)[0]] + " " + " ".join("[%s %s]" % (source["label"], source["date"]) for source in sources)
+    time = max([change["time"] or "" for change in log if change["date"] == date] + [time or ""])
+    words = line[len("- %s" % date): _tag_run(line)[0]]
+    tags = " ".join("[%s %s]" % (source["label"], source["date"]) for source in sources)
+    return "- %s%s%s %s" % (date, " " + time if time else "", words, tags)
+
+
+def _evidence_for(change):
+    """Whether a change entry in a fresh record is dated evidence. One whose source is `owner` is not: only the
+    refresh writes that label, for an edit it found in the file, so a fresh record cannot pass as the owner."""
+    return not any(source["label"].strip().lower() == "owner" for source in change["sources"])
+
+
+def _seen(seen, held):
+    """A last-seen value as text. A number stands for the text the file holds when that text reads as the number
+    (JSON gives `7` for a `uid` of `007`), so a value that only lost its form is not taken for an edit."""
+    if isinstance(seen, bool):
+        return "true" if seen else "false"
+    if isinstance(seen, (int, float)):
+        try:
+            if float(str(held)) == seen:
+                return str(held)
+        except ValueError:
+            pass
+    return str(seen)
 
 
 def _last_named(found):
@@ -942,16 +976,16 @@ def _refresh_value(key, record, held, offered, evidence, known, seen, today):
     the fresh record's change entries for the key, and `seen` the value the program last wrote, if `known`.
     """
     held = "" if _blank(held) else str(held)
-    log, dated, entries = changes(record, key), value_date(record, key), []
+    log, dated, entries = changes(record, key, today), value_date(record, key, today), []
     removed = bool(log) and log[0]["kind"] == "removed"
     owner, refresh = [{"label": "owner", "date": today}], [{"label": "refresh", "date": today}]
-    # The owner's edit is logged first. The log accounts for the value when its newest entry gives that value.
-    if not (log and _same(log[0]["new"] or "") == _same(held)):
-        last = ("" if _blank(seen) else str(seen)) if known else (log[0]["new"] or "") if log else held
-        if _same(last) != _same(held):
-            kind = "removed" if not held else "changed" if last else "set"
-            entries = [_logged(today, key, kind, last, held, owner)]
-            dated, removed = today, not held
+    # The owner's edit is logged first. What was last written is the newest change entry's value; a key with
+    # no change entry has the last-seen value, and with neither the file's value is its baseline.
+    last = (log[0]["new"] or "") if log else ("" if _blank(seen) else _seen(seen, held)) if known else held
+    if _same(last) != _same(held):
+        kind = "removed" if not held else "changed" if last else "set"
+        entries = [_logged(log, today, None, key, kind, last, held, owner)]
+        dated, removed = today, not held
     if _blank(offered):
         return None, entries  # a fresh record that lacks the key never removes it
     offered = str(offered)
@@ -959,12 +993,14 @@ def _refresh_value(key, record, held, offered, evidence, known, seen, today):
         return None, entries
     # The fresh value is dated when the fresh record's newest change entry for the key gives that value.
     proof = evidence[0] if evidence and evidence[0]["new"] is not None and _same(evidence[0]["new"]) == _same(offered) else None
+    proof = proof if proof and _evidence_for(proof) else None
     empty = not held and not removed  # a key that has no value, and that nobody cleared
     if proof and (empty or not dated or proof["date"] > dated):
         kind = "changed" if held else "set"
-        return offered, [_logged(proof["date"], key, kind, held, offered, proof["sources"] or refresh)] + entries
-    if not proof and empty:
-        return offered, [_logged(today, key, "set", None, offered, refresh)] + entries  # an undated value fills a blank
+        written = _logged(log, proof["date"], proof["time"], key, kind, held, offered, proof["sources"] or refresh)
+        return offered, [written] + entries
+    if not proof and empty:  # an undated value fills a blank
+        return offered, [_logged(log, today, None, key, "set", None, offered, refresh)] + entries
     return None, entries
 
 
@@ -974,18 +1010,24 @@ def _refresh_list(key, record, held, offered, evidence, known, seen, today):
     A list only gains items from a fresh record. An item the owner took out comes back only with evidence dated
     after the `Removed` entry.
     """
-    value, entries, last = _items_of(held), [], _last_named(changes(record, key))
-    listed = {_item(item) for item in value}
+    log = changes(record, key, today)
+    value, entries, last = _items_of(held), [], _last_named(log)
+    listed = {_item(item): item for item in value}
     owner, refresh = [{"label": "owner", "date": today}], [{"label": "refresh", "date": today}]
     if known:  # the owner's edits: what the list holds now against what the program last wrote
-        was = {_item(item): item for item in reversed(_items_of(seen))}
+        seen = [] if _blank(seen) else seen if isinstance(seen, list) else [seen]
+        was = {}
+        for item in reversed(seen):
+            # A number stands for the item the file holds that reads as that number (`_seen`).
+            text = next((_seen(item, held_item) for held_item in value if _seen(item, held_item) == held_item), _seen(item, ""))
+            was[_item(text)] = text
         for item in value:
             if _item(item) not in was and last.get(_item(item), {}).get("kind") != "added":
-                entries.insert(0, _logged(today, key, "added", None, item, owner))
+                entries.insert(0, _logged(log, today, None, key, "added", None, item, owner))
                 last[_item(item)] = {"kind": "added", "date": today}
         for name, item in reversed(list(was.items())):
             if name not in listed and last.get(name, {}).get("kind") != "removed":
-                entries.insert(0, _logged(today, key, "removed", item, None, owner))
+                entries.insert(0, _logged(log, today, None, key, "removed", item, None, owner))
                 last[name] = {"kind": "removed", "date": today}
     found, gained = _last_named(evidence), False
     for item in _items_of(offered):
@@ -993,14 +1035,14 @@ def _refresh_list(key, record, held, offered, evidence, known, seen, today):
         if not name or name in listed:
             continue
         gone = last[name] if last.get(name, {}).get("kind") == "removed" else None
-        proof = found[name] if found.get(name, {}).get("kind") == "added" else None
+        proof = found[name] if found.get(name, {}).get("kind") == "added" and _evidence_for(found[name]) else None
         if proof and (not gone or proof["date"] > gone["date"]):
-            entries.insert(0, _logged(proof["date"], key, "added", None, item, proof["sources"] or refresh))
-        elif not proof and not gone:
-            entries.insert(0, _logged(today, key, "added", None, item, refresh))  # undated: it adds, and never adds back
+            entries.insert(0, _logged(log, proof["date"], proof["time"], key, "added", None, item, proof["sources"] or refresh))
+        elif not proof and not gone:  # undated: it adds, and never adds back
+            entries.insert(0, _logged(log, today, None, key, "added", None, item, refresh))
         else:
             continue
-        listed.add(name)
+        listed[name] = item
         value.append(item)
         gained = True
     return (value if gained else None), entries
@@ -1023,11 +1065,14 @@ def merge(file, fresh, last_seen=None):
     - A key listed in `pinned` never changes. A fresh value that differs is
       reported on a `Changed:` line in History, marked `unconfirmed`.
     - A value the owner typed over is logged first, with the source `owner`
-      and the date of the refresh. `last_seen` maps each person key to the
-      value the program last wrote; without it, the newest change entry of a
-      single-value key says what that was.
-    - A change entry in the fresh record's History is dated evidence, and is
-      nothing else: it is never copied. Evidence dated later than the key's
+      and the date of the refresh. The program finds the edit only when it
+      knows what was last written: the newest change entry of a single-value
+      key says so, and `last_seen` maps a person key to the value the
+      program last wrote, for a key with no change entry and for a list.
+    - A change entry in the fresh record's History is dated evidence, unless
+      its source is `owner`, and is nothing else: it is never copied. The
+      file's own change entries count up to the day of the refresh, whatever
+      its `as_of` says. Evidence dated later than the key's
       value (`value_date`) replaces the value, and the entry written holds
       the value the file had.
     - A fresh value with no such entry is undated. It only fills a key that
@@ -1281,10 +1326,11 @@ def main(argv):
             at = args.index("--last-seen")
             try:
                 last_seen = json.loads(_slurp(args[at + 1])) if at + 1 < len(args) else None
-            except ValueError:
-                last_seen = None
+            except (OSError, ValueError):
+                last_seen = None  # no such file, or not JSON
             if not isinstance(last_seen, dict):
-                print("usage: whom.py merge FILE FRESH [--last-seen PATH]; PATH holds a JSON object", file=sys.stderr)
+                print("usage: whom.py merge FILE FRESH [--last-seen PATH]; PATH names a file that holds a JSON object",
+                      file=sys.stderr)
                 return 2
             args = args[:at] + args[at + 2:]
         if len(args) != 2:
