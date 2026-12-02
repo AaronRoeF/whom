@@ -27,6 +27,9 @@ if sys.argv[1] == "usage":
     print("usage: reader OPERATION FILE", file=sys.stderr)
     sys.exit(2)
 mode, args = sys.argv[1], sys.argv[2:]
+if mode == "serve-only" and args[0] != "serve":  # a reader that only serves
+    print("this reader does not do " + args[0], file=sys.stderr)
+    sys.exit(2)
 path = [a for a in args if a.endswith(".whom.md")][0]
 with open(path, encoding="utf-8") as handle:
     text = handle.read()
@@ -365,6 +368,24 @@ class RunnerTest(unittest.TestCase):
         # One operation that works is enough: lint may exit 1 everywhere, and that is an answer.
         done = self.kit_run("--write", "--case", "one")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_ops_runs_only_the_named_operations(self):
+        self.expect_by_hand()
+        done = self.kit_run("--ops", "serve", mode="serve-only")
+        self.assertEqual(done.stdout, "3 cases, 3 checks, 0 failed, %d skipped\n" % (CHECKS - 3))
+        self.assertEqual(done.returncode, 0)
+        # Every operation but one is skipped, and a skipped operation's expected output is not an orphan.
+        done = self.kit_run("--ops", "serve,json", mode="one-byte-off")
+        self.assertEqual(done.stdout.splitlines()[-1], "3 cases, 6 checks, 3 failed, %d skipped" % (CHECKS - 6))
+        self.assertEqual(done.returncode, 1)
+
+    def test_an_unknown_op_is_a_usage_error(self):
+        self.expect_by_hand()
+        done = self.kit_run("--ops", "serve,frobnicate")
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("unknown operation", done.stderr)
+        self.assertIn("frobnicate", done.stderr)
+        self.assertEqual(done.stdout, "")
 
     def test_with_no_cases_the_kit_cannot_run(self):
         shutil.rmtree(os.path.join(self.kit, "cases"))

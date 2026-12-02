@@ -113,6 +113,18 @@ it cannot run: it cannot start your reader, cannot read the `--reader` command,
 or finds no cases. To run a single case while you debug, add
 `--case NAME`, where `NAME` is the case's folder name.
 
+A reader that only reads implements `lint,lint-file,serve,json,trim-900,trim-400`,
+and a reader that keeps files also implements `merge`. `--ops` runs only the
+operations you name:
+
+```
+python3 conformance/run.py --reader "node my-reader.js" --ops lint,lint-file,serve,json,trim-900,trim-400
+```
+
+The default is all of them. The summary then ends with `, P skipped`, the number
+of checks left out, and only then. An operation name that is not in the table
+above is a usage error, exit code 2. `--ops` cannot be combined with `--write`.
+
 To check the reference reader itself:
 
 ```

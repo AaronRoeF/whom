@@ -3,13 +3,15 @@
     python3 conformance/run.py --reader "python3 whom.py"
     python3 conformance/run.py --reader "node my-reader.js" --case example-sam-rivera
     python3 conformance/run.py --reader "python3 whom.py" --write
+    python3 conformance/run.py --reader "node my-reader.js" --ops lint,lint-file,serve,json,trim-900,trim-400
 
 Every operation runs on every case, in a temporary copy of the case folder as
 the working directory, with relative file names. Output is compared byte for
 byte, with two exceptions: json.out is compared by value, and lint.out and
 lint-file.out by whether their first line says `input.whom.md: ok` or not,
 since the count of problems and the wording of each are the reader's own. Each mismatch prints one
-line, then a summary: N cases, M checks, K failed. Exit status: 0 when
+line, then a summary: N cases, M checks, K failed. With --ops the summary ends
+`, P skipped` for the checks of the operations left out. Exit status: 0 when
 everything matches, 1 on any mismatch, 2 when the kit cannot run (no cases, a
 reader that cannot be started, a usage error). With --write, the reader's
 output becomes the new expected/ folder of each case. See README.md next to
@@ -37,6 +39,9 @@ OPERATIONS = [
     ("trim-900", ["trim", "input.whom.md", "--max-chars", "900"]),
     ("trim-400", ["trim", "input.whom.md", "--max-chars", "400"]),
 ]
+
+
+ALL_OPERATIONS = [name for name, _ in OPERATIONS] + ["merge"]
 
 
 def operations(here):
@@ -233,10 +238,12 @@ def orphans(case, here, ops, codes):
     return lines
 
 
-def check(case, here, work, reader):
-    """Run a case in its working copy and compare with expected/. Return (number of checks, list of mismatch lines).
+def check(case, here, work, reader, selected=ALL_OPERATIONS):
+    """Run a case in its working copy and compare with expected/. Return (number of checks, list of mismatch lines,
+    number of checks skipped because their operation is not in `selected`).
     An expected output with no operation to check it counts as one failed check."""
-    ops = operations(here)
+    every = operations(here)
+    ops = [op for op in every if op[0] in selected]
     expected = os.path.join(here, "expected")
     codes, codes_problem = {}, None
     try:
@@ -264,8 +271,8 @@ def check(case, here, work, reader):
             problems = compare(name, run(reader, args, work), want, codes[name])
         if problems:
             lines.append("%s %s: %s" % (case, name, "; ".join(problems)))
-    extra = orphans(case, here, ops, codes)
-    return len(ops) + len(extra), lines + extra
+    extra = orphans(case, here, every, codes)  # an operation that is skipped still owns its expected output
+    return len(ops) + len(extra), lines + extra, len(every) - len(ops)
 
 
 def collect(case, here, work, reader):
@@ -302,12 +309,27 @@ def store(here, results):
         handle.write(json.dumps({name: code for name, (_, code, _) in results.items()}, indent=2) + "\n")
 
 
+def operation_names(text):
+    """The operations a comma-separated --ops names. An unknown name is a usage error."""
+    names = [name.strip() for name in text.split(",")]
+    for name in names:
+        if name not in ALL_OPERATIONS:
+            raise argparse.ArgumentTypeError("unknown operation %r (the operations are %s)"
+                                             % (name, ",".join(ALL_OPERATIONS)))
+    return names
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="Run the WHOM.md conformance kit against a reader.")
     parser.add_argument("--reader", required=True, help='the command that runs your reader, e.g. "python3 whom.py"')
     parser.add_argument("--case", help="run only the case with this folder name")
     parser.add_argument("--write", action="store_true", help="write each case's expected/ folder from this reader")
+    parser.add_argument("--ops", default=",".join(ALL_OPERATIONS), type=operation_names,
+                        help="comma-separated operations to run (default: all of %s); the rest are skipped"
+                        % ",".join(ALL_OPERATIONS))
     options = parser.parse_args(argv)
+    if options.write and options.ops != ALL_OPERATIONS:
+        parser.error("--write writes every operation, so it cannot be combined with --ops")
     try:
         reader = reader_command(options.reader)
     except ValueError as problem:
@@ -323,7 +345,7 @@ def main(argv):
     if not cases:
         print("no cases in %s" % CASES, file=sys.stderr)
         return 2
-    total, lines, collected = 0, [], {}
+    total, skipped, lines, collected = 0, 0, [], {}
     try:
         for case in cases:
             here = os.path.join(CASES, case)
@@ -343,8 +365,9 @@ def main(argv):
                     else:
                         collected[here] = results
                     continue
-                checks, found = check(case, here, work, reader)
+                checks, found, left_out = check(case, here, work, reader, options.ops)
             total += checks
+            skipped += left_out
             lines += found
             for line in found:
                 print(line)
@@ -364,7 +387,8 @@ def main(argv):
             store(here, results)
         print("wrote expected/ for %d of %d cases" % (len(collected), len(cases)))
     else:
-        print("%d cases, %d checks, %d failed" % (len(cases), total, len(lines)))
+        print("%d cases, %d checks, %d failed%s" % (len(cases), total, len(lines),
+                                                    ", %d skipped" % skipped if skipped else ""))
     return 1 if lines else 0
 
 
