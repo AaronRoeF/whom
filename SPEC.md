@@ -85,6 +85,10 @@ One `key: value` per line. A value is a string, an integer, `true`/`false`,
 or an inline list `[a, b]`. Quote a string or a list item if it contains a
 comma, a colon, or a bracket. Nested structures are not used.
 
+The value of a person key (below) is always text, and so is every item of a
+list. A consumer MUST NOT read one as a number or as `true`/`false`:
+`uid: 007` is those three characters, and `title: true` is the word.
+
 | Key | Required | Meaning |
 |---|---|---|
 | `whom` | yes | Format version, `0.2`. A document written to version 0.1 says `0.1`. A consumer MUST accept both. |
@@ -130,15 +134,17 @@ The defined keys are of two kinds:
 
 - **Person keys** describe the person: `name`, `emails`, `phones`,
   `handles`, `org`, `title` and `uid`. A file holds a person key when the
-  key is present and its value is not empty. A person key a file holds is
-  the owner's, whoever wrote it first. A program fills a person key only
-  when the file has no value for it (section 11.3).
+  key is present and its value is not empty. The owner changes one by
+  typing over it. A refresh changes one only as section 11.3 allows: on
+  dated evidence newer than the value, with the old value kept in the log.
+  A person key listed in `pinned` is the owner's alone.
 - **Bookkeeping keys** describe the document: `whom`, `as_of`,
   `fresh_until`, `identity`, `quotes`, `query`, `candidates`, `max_chars`,
   `omitted` and `purpose`. They are the program's. A refresh writes them.
 
 `owner`, `since`, `pinned` and `private` are neither kind. A refresh never
-changes them.
+changes `owner`, `pinned` or `private`. A refresh adds `since` when the file
+has none and never changes it after (section 11.3).
 
 `private: yes` tells a consumer that the record is partial. If the key is
 present, its value MUST be `yes`. A program that makes a record MUST write
@@ -166,7 +172,10 @@ section that holds content gives a record that says `0.2`, and a 0.1 record
 with none of these stays `0.1`. The test is made on the record as it is
 handed over: one cut down to its header (section 10, step 16) that no
 longer holds any of them keeps the version of the document it was cut from.
-A refresh writes `whom` with the other bookkeeping keys (section 11.3).
+A refresh writes the higher of the file's version and the fresh record's.
+A refreshed file that holds any of these four things MUST say `0.2`, so a
+refresh never writes a 0.1 file that holds them. A refresh adds `since` to
+a file that has none, so a refreshed file says `0.2` (section 11.3).
 
 The person keys map onto JSContact (RFC 9553):
 
@@ -351,7 +360,7 @@ are common:
 | `They kept` | A promise the person kept |
 | `Dropped` | A promise of the owner's that the owner decided not to keep |
 | `They dropped` | A promise of the person's that the owner no longer tracks |
-| `Changed` | A person key for which a refresh found a value that differs from the file's (section 11.3) |
+| `Changed` | A pinned person key for which a refresh found a value that differs from the file's (section 11.3) |
 
 A label and a date do not combine on one line. The text after a label is
 plain text.
@@ -363,9 +372,10 @@ MUST mark it `unconfirmed` (section 5.3):
 - Next: Send the deck before the 3 December call. (unconfirmed) [suggested 2026-11-28]
 ```
 
-A refresh that finds a new value for a person key the file holds does not
-change the key. It reports the value on a `Changed:` line, marked
-`unconfirmed` (section 11.3):
+A refresh that finds a new value for a pinned person key does not change
+the key. It reports the value on a `Changed:` line, marked `unconfirmed`
+(section 11.3). The line is a labeled line. It is not a change entry, which
+is dated and records a change that was made:
 
 ```
 - Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
@@ -763,11 +773,12 @@ word.
 | Open lines without `unconfirmed` | The owner's | Left exactly as written. A line marked `done` or `dropped` is filed in History (section 6.4) |
 | Every Mutual entry | The owner's | Left exactly as written |
 | History: labeled lines without `unconfirmed` | The owner's | Left exactly as written |
-| Front matter: `owner` | The owner's | Left exactly as written |
-| Front matter: a person key the file holds (section 3) | The owner's | Left exactly as written. A fresh value that differs is reported on a `Changed:` line in History (section 11.3) |
-| History: the log | Both write it | Never removed. The program adds entries that are not there yet |
-| Front matter: a person key the file has no value for | The program's | Filled with the fresh record's value, if it has one. From then on the file holds it |
-| Front matter: the bookkeeping keys (section 3) | The program's | Replaced |
+| Front matter: `owner`, `pinned` | The owner's | Left exactly as written |
+| Front matter: a person key listed in `pinned` | The owner's | Left exactly as written. A fresh value that differs is reported on a `Changed:` line in History (section 11.3) |
+| Front matter: a person key that is not pinned (section 3) | Both write it | Left exactly as written unless section 11.3 allows a change: dated evidence newer than the value replaces it, a value fills a key that has none, and a list gains items. A value is never removed. Each change is logged, and so is each edit the owner made |
+| History: the log | Both write it | Never removed. The program adds entries that are not there yet, and a change entry for each person key it changes |
+| Front matter: `since` | The program's | Added when the file has none. Never changed after |
+| Front matter: the bookkeeping keys (section 3) | The program's | Replaced. `whom` is the higher of the two versions |
 | History: summary lines, scheduled entries, labeled lines marked `unconfirmed` | The program's | Replaced by what the program writes now |
 | Open lines marked `unconfirmed` | The program's | Replaced by what the program finds now |
 
@@ -783,25 +794,28 @@ A program that refreshes a file:
 - MUST leave every line that is the owner's exactly as written. The one
   exception is an Open line marked `done` or `dropped`: the program files
   it in History as section 6.4 describes.
-- MUST NOT change `owner`.
-- MUST NOT change or remove a person key the file holds (section 3). Only
-  the owner changes one, by editing the front matter.
-- MUST fill a person key the file has no value for, if the fresh record has
-  a value for it.
-- MUST report in History, on a `Changed:` line, each person key the file
-  holds for which the fresh record has a value that differs (see below).
+- MUST NOT change `owner` or `pinned`.
+- MUST change a person key only as "Person keys" below allows, and MUST
+  add a change entry (section 5.2) to the log for each change it makes.
+  It rewrites the front-matter line of a key it changes and no other line
+  of the owner's.
+- MUST NOT remove a person key or an item of a list.
 - MUST NOT remove a log entry, whoever wrote it.
 - MUST add its own log entries that are not in the file yet. Two entries
   are the same when their date, time and text match. Case and white space
-  do not count.
+  do not count. A change entry in the fresh record is the exception. It is
+  evidence (below) and MUST NOT be copied into the file: the program
+  writes its own entry when, and only when, it makes the change.
 - MUST replace these with the ones it writes now: summary lines, scheduled
   entries, labeled History lines marked `unconfirmed`, and Open lines
   marked `unconfirmed`.
 - MUST write History in this order: summary lines; labeled lines, its own
   first and then the owner's in the order they had; dated entries, newest
   first. Of its own labeled lines, the `Changed:` lines come last, in the
-  order section 3 lists the person keys. Text in History that is not a list
-  item stays at the top of the section.
+  order section 3 lists the person keys. A change entry the program writes
+  goes above the other entries of its date, so the newest change to a key
+  is the highest (section 5.2). Text in History that is not a list item
+  stays at the top of the section.
 - MUST NOT add an Open line or a labeled History line without
   `unconfirmed`. A line without the mark is the owner's.
 - MUST NOT add an Open line marked `done` or `dropped`.
@@ -812,13 +826,33 @@ A program that refreshes a file:
 - MAY add a Mutual entry as `proposed`. MUST NOT add one with any other
   status, or one the owner already has (same match code).
 - MUST give each item it adds an identifier that is not in use.
+- MUST write `whom` as the higher of the file's version and the fresh
+  record's, and as `0.2` when the refreshed file holds something version
+  0.1 does not allow in a record (section 3).
+- MUST add `since` to a file that has none, set to the file's `as_of`
+  before the refresh. This keeps the date the file's first values date
+  from, which `as_of` no longer gives once the refresh has moved it. MUST
+  NOT change `since` after.
 - MUST leave the file unchanged if it no longer recognizes the person, or
   if the fresh record has no `as_of` date or one earlier than the file's.
 
-A person key the file holds changes only when the owner approves the
-change, and the owner approves it by editing the front matter. When the
-fresh record has a value that differs, the program leaves the front matter
-as it is and writes one `Changed:` line per key in History:
+#### Person keys
+
+People change jobs and phone numbers, so a refresh keeps the person keys
+current. A program that reads an out-of-date source must not undo good
+data, so a person key moves only with the newest dated evidence, and the
+value it had stays in the log.
+
+Two values are the same when they match apart from case and white space.
+Items of a list are compared by value: a label (section 3) does not count.
+A key has no value when it is absent or its value is empty.
+
+The program applies these rules to each person key, in this order.
+
+**1. A pinned key never changes.** A key listed in the file's `pinned` is
+not changed, filled or added to, and no change entry is written for it.
+When the fresh record has a value that differs, the program writes one
+`Changed:` line for the key in History:
 
 ```
 - Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
@@ -830,12 +864,10 @@ as it is and writes one `Changed:` line per key in History:
 - For `name`, `org`, `title` and `uid`, the fresh value differs when it is
   not the file's value. The line reads `<key> may now be <fresh value>.`
 - For `emails`, `phones` and `handles`, the fresh value differs when it
-  lists a value the file's list does not. Items are compared by value: a
-  label (section 3) does not count. The line reads
+  lists a value the file's list does not. The line reads
   `<key> may also include <those items, separated by commas>.` Each item
   is written as the fresh record lists it, label and all. An item the file
   lists and the fresh record does not is not a difference.
-- Case and white space do not count when two values are compared.
 - A person key the fresh record has no value for is not reported.
 - The line MUST NOT contain a double quote. One in a fresh value is written
   as a single quote. The words end in one period: a period at the end of a
@@ -846,10 +878,101 @@ as it is and writes one `Changed:` line per key in History:
 - Removing the mark from the line does not approve the change. Only
   editing the front matter does.
 
+None of the rules below applies to a pinned key.
+
+**2. The owner's edit is logged first.** The owner changes a person key by
+typing over it, and does nothing else. The program finds the edit by
+comparing the file's value with the value a program last wrote:
+
+- A producer SHOULD keep, for each file it refreshes, the value of each
+  person key as it last wrote it. These are the last-seen values.
+- For a key with no last-seen value, the value last written is the new
+  value of the key's newest change entry, and no value when that entry is
+  a `Removed`. This is for a single-value key only. With no change entry
+  either, the file's value is its baseline and there is no edit to find.
+- When the two differ, the program MUST add a change entry with the source
+  label `owner`, dated the fresh record's `as_of`: `Changed` from the value
+  last written to the file's value, `Removed` when the owner cleared the
+  value, `Set` when the owner filled a key that had none.
+- For a list key with a last-seen value, the program MUST add an `Added`
+  entry for each item the file lists and the last-seen list does not, and
+  a `Removed` entry for each item the last-seen list has and the file does
+  not.
+- The program MUST NOT add an entry the log already gives: the newest
+  change entry for the key gives the file's value, or, for an item, the
+  newest change entry that names it is an `Added` and the file lists it,
+  or a `Removed` and the file does not. So an edit is logged once, even by
+  a program whose last-seen values are out of date.
+
+```
+- 2026-12-01: Changed title from CEO to Chair. [owner 2026-12-01]
+```
+
+That entry now dates the key (section 5.2). A program needs evidence dated
+after it to change the key again.
+
+**3. Dated evidence.** A change entry for the key in the fresh record's
+History is dated evidence. It counts as section 5.2 says: it is confirmed
+and is not dated after the fresh record's `as_of`. The fresh value is dated
+when the fresh record's newest change entry for the key gives that value as
+its new value. The date of the evidence is the date of that entry.
+
+- Evidence dated later than the date the file's value dates from (section
+  5.2) replaces the value. Evidence of the same date or an earlier one
+  MUST NOT replace it, and then nothing is written.
+- The program MUST write a change entry with the date and the source tags
+  of the evidence. Its old value MUST be the value the file held, never
+  the old value the fresh entry states. The entry is a `Changed`, or a
+  `Set` when the key had no value.
+
+```
+- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]
+```
+
+**4. Undated values.** A fresh value that is not dated by rule 3 is
+undated.
+
+- An undated value MUST NOT replace a value the file holds. Nothing is
+  written and nothing is reported.
+- An undated value fills a key that has no value. The program MUST write a
+  `Set` entry with the source label `refresh`, dated the fresh record's
+  `as_of`.
+- A key whose newest change entry is a `Removed` was cleared by the owner.
+  An undated value MUST NOT fill it. Only evidence dated after that entry
+  does.
+- A dated value fills a key that has no value and was not cleared,
+  whatever its date. The `Set` entry carries the date and the source tags
+  of the evidence.
+
+**5. Missing values, and lists.** A fresh record that has no value for a
+key MUST NOT remove the key, and nothing is written for it. A list only
+gains items:
+
+- The program MUST add each item the fresh record lists and the file does
+  not, at the end of the list, written as the fresh record lists it. It
+  MUST write one `Added` entry for each item.
+- The item is dated when the fresh record's newest change entry that names
+  it gives it to the list. Then the entry carries the date and the source
+  tags of that evidence. Otherwise it carries the source label `refresh`
+  and the fresh record's `as_of`.
+- An item whose newest change entry in the file is a `Removed` was taken
+  out by the owner. An undated value MUST NOT add it back. Evidence dated
+  after that entry does.
+- A source never removes an item, and the program MUST NOT reorder the
+  items the file lists.
+
+**6. A change that cannot be logged is not made.** A value that cannot be
+written in a change entry that reads back (section 5.2) MUST NOT be
+changed. The program reports the fresh value on a `Changed:` line, as for
+a pinned key.
+
 Refreshing a file twice with the same fresh record MUST give the same file
 as refreshing it once.
 
-`whom.py merge FILE FRESH` implements these rules.
+`whom.py merge FILE FRESH [--last-seen PATH]` implements these rules. PATH
+names a JSON object that maps a person key to its last-seen value: text,
+or a list of text for `emails`, `phones` and `handles`. A key the object
+lacks has no last-seen value.
 
 ## 12. JSON view
 

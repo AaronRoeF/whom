@@ -257,21 +257,43 @@ private.
 - **A refresh changes only what a program owns:** the header's bookkeeping
   keys (`as_of`, `fresh_until` and the like), History's summary lines and
   scheduled entries, and lines still marked `unconfirmed`. Everything else
-  comes back as you wrote it, and the log is only added to. See
+  comes back as you wrote it, and the log is only added to. The person's
+  details are the one thing both of you write (next). See
   [SPEC.md, section 11](SPEC.md#11-keeping-a-file).
-- **The person's details in the header are yours.** `name`, `emails`,
-  `phones`, `handles`, `org`, `title` and `uid` are the person keys. A
-  refresh fills one only when your file has no value for it, and never
-  changes or removes one that's there. When a program finds a different
-  value, it leaves yours and adds a `Changed:` line to History, marked
-  `unconfirmed`:
+- **The person's details in the header stay current, and nothing is lost.**
+  `name`, `emails`, `phones`, `handles`, `org`, `title` and `uid` are the
+  person keys. People change jobs and phone numbers, so a refresh may
+  update them. A tool that reads an out-of-date source must not undo good
+  data, so it follows these rules:
+  - **Newest dated evidence wins.** A program changes a value only when
+    its source says when the value changed, and that date is later than
+    the date of the value you hold.
+  - **The old value stays in the log.** Every change adds an entry to
+    History, with the old value, the new value, the source and the date:
 
-  ```
-  - Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
-  ```
+    ```
+    - 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]
+    ```
 
-  You approve the change by editing the header yourself. The line goes away
-  at the next refresh once the two agree.
+  - **A value with no date only fills a blank.** It never replaces what
+    you have.
+  - **A missing value removes nothing.** A list of addresses or numbers
+    only gains items.
+  - **You edit a value by typing over it.** There's nothing else to do.
+    The next refresh logs your edit with the source `owner`, and a program
+    then needs newer evidence to change it. Clear a value and it stays
+    cleared the same way.
+  - **Pin a key that must never change by itself:** `pinned: [title]`.
+    When a program finds a different value for a pinned key, it leaves
+    yours and adds a `Changed:` line to History, marked `unconfirmed`:
+
+    ```
+    - Changed: title may now be Head of Platform. (unconfirmed) [refresh 2026-12-01]
+    ```
+
+    The line goes away at the next refresh once the two agree.
+
+  See [SPEC.md, section 11.3](SPEC.md#113-refreshing).
 
 ## Design choices
 
@@ -349,8 +371,8 @@ requirement to prove each test can fail. The full format is in
 
 **The person's details**
 
-- **R21.** WHEN a program refreshes a file, the program SHALL leave unchanged every person key the file already holds.
-- **R22.** IF the fresh value of a person key differs from the file's, THEN the program SHALL report the difference in a History line marked `unconfirmed`.
+- **R21.** WHEN a program refreshes a file, the program SHALL change a person key only with evidence dated later than that key's newest change entry.
+- **R22.** WHERE a person key is pinned, the program SHALL leave the key unchanged and report a differing fresh value on a Changed line marked unconfirmed.
 
 **Private notes**
 
@@ -363,6 +385,9 @@ requirement to prove each test can fail. The full format is in
 **Changes**
 
 - **R25.** WHEN a program records a change to the Private section, the program SHALL write an entry that holds no text from the Private section.
+- **R26.** WHEN a program changes a person key, the program SHALL add a change entry to the History log that holds the old value, the new value, the source and the date.
+- **R27.** IF a source gives no date for a value, THEN the program SHALL use that value only to fill a person key that has no value.
+- **R28.** IF the fresh record has no value for a person key the file holds, THEN the program SHALL leave that key unchanged.
 
 ## What a file should hold
 
@@ -473,6 +498,7 @@ python3 whom.py serve examples/dana-okafor.file.whom.md            # the record 
 python3 whom.py json examples/maya-torres.whom.md                  # the JSON view
 python3 whom.py trim examples/dana-okafor.whom.md --max-chars 900  # cut to a size
 python3 whom.py merge file.whom.md fresh.whom.md                   # refresh a file
+python3 whom.py merge file.whom.md fresh.whom.md --last-seen seen.json  # ... and log the owner's edits
 python3 -m unittest discover -s tests                              # the tests
 python3 tests/mutants.py                                           # prove each requirement's test can fail
 ```

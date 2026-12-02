@@ -5,7 +5,9 @@
     python3 whom.py json FILE                 print the JSON view of a record
     python3 whom.py serve FILE                print the record a program may be handed: no private notes
     python3 whom.py trim FILE --max-chars N   print the record cut to fit N characters
-    python3 whom.py merge FILE FRESH          refresh a file with a newly produced record
+    python3 whom.py merge FILE FRESH [--last-seen PATH]
+                                              refresh a file with a newly produced record; PATH holds, as a
+                                              JSON object, the person keys as the program last wrote them
     python3 whom.py match "STATEMENT" DATE    print a Mutual entry's match code
 
 A file is the whole file its owner keeps, Private section included. A record
@@ -64,6 +66,14 @@ class WhomError(ValueError):
 
 # ---------------------------------------------------------------- parsing
 
+def _text(text):
+    """A front-matter value as text: the quotes around it come off, and it is never a number or a truth value."""
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+        return text[1:-1]
+    return text
+
+
 def _scalar(text):
     text = text.strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
@@ -76,7 +86,7 @@ def _scalar(text):
 
 
 def _inline_list(text):
-    """Split "[a, "b, c", d]" on commas that are outside quotes."""
+    """Split "[a, "b, c", d]" on commas that are outside quotes. Every item is text."""
     items, current, quote = [], "", None
     for ch in text.strip()[1:-1]:
         if quote:
@@ -93,7 +103,7 @@ def _inline_list(text):
             current += ch
     if current.strip():
         items.append(current)
-    return [str(_scalar(i)) for i in items]
+    return [_text(i) for i in items]
 
 
 def split_label(item):
@@ -133,7 +143,9 @@ def _front_matter(lines):
         if value.startswith("[") and value.endswith("]"):
             meta[key] = _inline_list(value)
         elif key in LIST_KEYS:
-            meta[key] = [str(_scalar(value))] if value else []
+            meta[key] = [_text(value)] if value else []
+        elif key in PERSON_KEYS:
+            meta[key] = _text(value)  # a person key is text: `uid: 007` is those three characters (SPEC section 3)
         else:
             meta[key] = _scalar(value)
     return meta
@@ -274,9 +286,9 @@ def read_change(entry):
 
     Takes what `read_entry` returns. Gives `{"key", "kind", "old", "new"}`; `kind` is `changed`, `set`, `added`,
     `removed` or `private`. A value the form does not have is None; a Private change has no key and no values.
-    The key is a person key. `old` and `new` are text, whatever the front matter made of the value (`uid: 12345`
-    parses to a number), so compare them with `str(meta[key])`. The entry may be marked `unconfirmed` or dated
-    after `as_of`; `changes` leaves those out.
+    The key is a person key. `old` and `new` are text, as the value of a person key is in the front matter
+    (`uid: 12345` is five characters). The entry may be marked `unconfirmed` or dated after `as_of`; `changes`
+    leaves those out.
     """
     if not entry or not entry["date"]:
         return None
@@ -866,7 +878,7 @@ def _read(first, reader):
 
 
 def _difference(key, held, fresh):
-    """What a refresh reports when the fresh value of a person key differs from the one the file holds.
+    """What a refresh reports, for a pinned person key, when the fresh value differs from the one the file holds.
 
     None when it does not differ. A list key differs when the fresh record
     lists a value the file does not. Items are compared by value: a label,
@@ -885,23 +897,148 @@ def _difference(key, held, fresh):
     return None if _same(held) == _same(fresh) else "%s may now be %s" % (key, fresh)
 
 
-def merge(file, fresh):
+def _blank(value):
+    """True when a front-matter key has no value."""
+    return value in (None, "", [])
+
+
+def _items_of(value):
+    """The value of a list key as a list of text items."""
+    if _blank(value):
+        return []
+    return [str(item) for item in (value if isinstance(value, list) else [value])]
+
+
+def _item(item):
+    """A list item as it is compared: by its value. A label, case and white space do not count."""
+    return _same(split_label(str(item))[0])
+
+
+def _logged(date, key, kind, old, new, sources):
+    """The change entry `merge` writes: `change_line`, with every source tag given. Raises WhomError as it does."""
+    line = change_line(date, key, kind, old, new, sources[0]["label"])
+    return line[: _tag_run(line)[0]] + " " + " ".join("[%s %s]" % (source["label"], source["date"]) for source in sources)
+
+
+def _last_named(found):
+    """{item: its newest change} for the change entries of a list key, as `changes` gives them, newest first.
+
+    An item's newest change is `added` when the entry gave the item to the list and `removed` when it took it out.
+    """
+    last = {}
+    for change in reversed(found):  # oldest first, so the newest is the one that stays
+        if change["old"] is not None:
+            last[_item(change["old"])] = dict(change, kind="removed")
+        if change["new"] is not None:
+            last[_item(change["new"])] = dict(change, kind="added")
+    return last
+
+
+def _refresh_value(key, record, held, offered, evidence, known, seen, today):
+    """One single-value person key at a refresh (SPEC section 11.3). Returns (the value to write, entries).
+
+    The value is None when the key stays as it is. `entries` are the change entries to add to the log, newest
+    first. `record` is the parsed file, `held` and `offered` the file's and the fresh record's values, `evidence`
+    the fresh record's change entries for the key, and `seen` the value the program last wrote, if `known`.
+    """
+    held = "" if _blank(held) else str(held)
+    log, dated, entries = changes(record, key), value_date(record, key), []
+    removed = bool(log) and log[0]["kind"] == "removed"
+    owner, refresh = [{"label": "owner", "date": today}], [{"label": "refresh", "date": today}]
+    # The owner's edit is logged first. The log accounts for the value when its newest entry gives that value.
+    if not (log and _same(log[0]["new"] or "") == _same(held)):
+        last = ("" if _blank(seen) else str(seen)) if known else (log[0]["new"] or "") if log else held
+        if _same(last) != _same(held):
+            kind = "removed" if not held else "changed" if last else "set"
+            entries = [_logged(today, key, kind, last, held, owner)]
+            dated, removed = today, not held
+    if _blank(offered):
+        return None, entries  # a fresh record that lacks the key never removes it
+    offered = str(offered)
+    if _same(offered) == _same(held):
+        return None, entries
+    # The fresh value is dated when the fresh record's newest change entry for the key gives that value.
+    proof = evidence[0] if evidence and evidence[0]["new"] is not None and _same(evidence[0]["new"]) == _same(offered) else None
+    empty = not held and not removed  # a key that has no value, and that nobody cleared
+    if proof and (empty or not dated or proof["date"] > dated):
+        kind = "changed" if held else "set"
+        return offered, [_logged(proof["date"], key, kind, held, offered, proof["sources"] or refresh)] + entries
+    if not proof and empty:
+        return offered, [_logged(today, key, "set", None, offered, refresh)] + entries  # an undated value fills a blank
+    return None, entries
+
+
+def _refresh_list(key, record, held, offered, evidence, known, seen, today):
+    """One list person key at a refresh (SPEC section 11.3). Returns (the list to write, entries), as `_refresh_value`.
+
+    A list only gains items from a fresh record. An item the owner took out comes back only with evidence dated
+    after the `Removed` entry.
+    """
+    value, entries, last = _items_of(held), [], _last_named(changes(record, key))
+    listed = {_item(item) for item in value}
+    owner, refresh = [{"label": "owner", "date": today}], [{"label": "refresh", "date": today}]
+    if known:  # the owner's edits: what the list holds now against what the program last wrote
+        was = {_item(item): item for item in reversed(_items_of(seen))}
+        for item in value:
+            if _item(item) not in was and last.get(_item(item), {}).get("kind") != "added":
+                entries.insert(0, _logged(today, key, "added", None, item, owner))
+                last[_item(item)] = {"kind": "added", "date": today}
+        for name, item in reversed(list(was.items())):
+            if name not in listed and last.get(name, {}).get("kind") != "removed":
+                entries.insert(0, _logged(today, key, "removed", item, None, owner))
+                last[name] = {"kind": "removed", "date": today}
+    found, gained = _last_named(evidence), False
+    for item in _items_of(offered):
+        name = _item(item)
+        if not name or name in listed:
+            continue
+        gone = last[name] if last.get(name, {}).get("kind") == "removed" else None
+        proof = found[name] if found.get(name, {}).get("kind") == "added" else None
+        if proof and (not gone or proof["date"] > gone["date"]):
+            entries.insert(0, _logged(proof["date"], key, "added", None, item, proof["sources"] or refresh))
+        elif not proof and not gone:
+            entries.insert(0, _logged(today, key, "added", None, item, refresh))  # undated: it adds, and never adds back
+        else:
+            continue
+        listed.add(name)
+        value.append(item)
+        gained = True
+    return (value if gained else None), entries
+
+
+def merge(file, fresh, last_seen=None):
     """Refresh a file with a newly produced record.
 
     The owner's content comes back exactly as written: Who lines, Open lines
     without `unconfirmed`, every Mutual entry, labeled History lines without
-    `(unconfirmed)`, private sections, `owner`, the person keys the file
-    holds, their own front-matter keys, and loose text. The log (dated
-    History entries up to the fresh record's date) is only ever added to.
-    The program's content is replaced: the bookkeeping keys, summary lines
-    and scheduled entries in History, and every line marked `unconfirmed` in
-    History and Open.
+    `(unconfirmed)`, private sections, `owner`, `pinned`, their own
+    front-matter keys, and loose text. The log (dated History entries up to
+    the fresh record's date) is only ever added to. The program's content is
+    replaced: the bookkeeping keys, summary lines and scheduled entries in
+    History, and every line marked `unconfirmed` in History and Open.
 
     A person key (`name`, `emails`, `phones`, `handles`, `org`, `title`,
-    `uid`) is filled only when the file has no value for it. Where the file
-    holds one and the fresh record's value differs, the header stands and a
-    `Changed:` line in History, marked `unconfirmed`, says what the program
-    found. The owner approves the change by editing the header.
+    `uid`) follows the newest dated evidence (SPEC section 11.3):
+
+    - A key listed in `pinned` never changes. A fresh value that differs is
+      reported on a `Changed:` line in History, marked `unconfirmed`.
+    - A value the owner typed over is logged first, with the source `owner`
+      and the date of the refresh. `last_seen` maps each person key to the
+      value the program last wrote; without it, the newest change entry of a
+      single-value key says what that was.
+    - A change entry in the fresh record's History is dated evidence, and is
+      nothing else: it is never copied. Evidence dated later than the key's
+      value (`value_date`) replaces the value, and the entry written holds
+      the value the file had.
+    - A fresh value with no such entry is undated. It only fills a key that
+      has no value, and never one the owner cleared.
+    - A fresh record that lacks a key never removes it. A list only gains
+      items.
+    - `whom` is the higher of the two versions, and a file without `since`
+      gains it: the file's `as_of` before the refresh.
+
+    Every change to a person key adds a change entry to the log, so the value
+    a key had before is never lost.
 
     One of the owner's lines is rewritten, and only as its mark asks: an Open
     line marked `done` or `dropped` is filed under History.
@@ -920,15 +1057,28 @@ def merge(file, fresh):
     def has_items(name):
         return any(line.startswith("- ") for line in by_name.get(name, []))
 
-    # --- The person keys: one the file holds is the owner's. A fresh value that differs is reported, not written.
-    holds = {key: old["meta"][key] for key in PERSON_KEYS if old["meta"].get(key) not in (None, "", [])}
-    changed = []
-    for key, value in holds.items():
-        offered = new["meta"].get(key)
-        words = None if offered in (None, "", []) else _difference(key, value, offered)
-        if words:
-            # No double quote: the line must not turn a file without quotes into one with them.
-            changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (re.sub("[%s]" % QUOTE_MARKS, "'", words).rstrip("."), today))
+    # --- The person keys: each follows the newest dated evidence, and every change is logged (SPEC section 11.3).
+    pinned = {str(key).strip() for key in old["meta"].get("pinned") or []}
+    values, changed, change_entries = {}, [], []
+    for key in PERSON_KEYS:
+        held, offered = old["meta"].get(key), new["meta"].get(key)
+        report = key in pinned  # a pinned key never changes: what the program found is reported
+        if not report:
+            try:
+                value, entries = (_refresh_list if key in LIST_KEYS else _refresh_value)(
+                    key, old, held, offered, changes(new, key), key in (last_seen or {}), (last_seen or {}).get(key), today)
+            except WhomError:
+                report = True  # a change that cannot be logged is not made
+            else:
+                change_entries += entries
+                if value is not None:
+                    values[key] = value
+        if report and not _blank(offered):
+            words = _difference(key, held if not _blank(held) else [] if key in LIST_KEYS else "", offered)
+            if words:
+                # No double quote: the line must not turn a file without quotes into one with them.
+                words = re.sub("[%s]" % QUOTE_MARKS, "'", words).rstrip(".")
+                changed.append("- Changed: %s. (unconfirmed) [refresh %s]" % (words, today))
 
     # --- Mutual: the owner's entries stay; a program may only add proposed ones.
     held = [entry for entry in (_read(first, read_mutual) for first, _ in _items(by_name.get("Mutual", []))) if entry]
@@ -962,7 +1112,8 @@ def merge(file, fresh):
             used.append(int(entry["id"][1:]))
 
     # --- History, the file's lines: the log and the owner's labelled lines stay.
-    loose, labelled, dated, logged = [], [], [], set()
+    # The change entries written now go first: of two entries with one date, the higher one is the newer.
+    loose, labelled, dated, logged = [], [], [(_read(line, read_entry), [line]) for line in change_entries], set()
     for first, rest in _items(by_name.get("History", [])):
         entry = _read(first, read_entry)
         if entry is None:
@@ -984,6 +1135,8 @@ def merge(file, fresh):
             continue
         key = (entry["date"], entry["time"], _same(entry["text"]))
         if entry["date"]:
+            if read_change(entry):
+                continue  # a change entry in a fresh record is evidence, read above. It is never copied
             if key not in logged:
                 dated.append((entry, [first] + rest))
                 logged.add(key)
@@ -1051,10 +1204,15 @@ def merge(file, fresh):
             body_out.append("## %s" % name)
         body_out += lines
 
-    # --- front matter: the program writes the bookkeeping keys and fills a person key the file has no value for.
-    # Every other line is the owner's and is left as typed: `owner`, a person key the file holds, their own keys.
-    fresh_meta = {k: v for k, v in new["meta"].items()
-                  if k in PROGRAM_KEYS or (k in PERSON_KEYS and k not in holds and v not in ("", []))}
+    # --- front matter: the program writes the bookkeeping keys and the person keys that changed above.
+    # Every other line is left as typed: `owner`, `pinned`, a person key that did not change, the owner's own keys.
+    fresh_meta = {k: v for k, v in new["meta"].items() if k in PROGRAM_KEYS}
+    stated = [str(record["meta"]["whom"]) for record in (old, new) if not _blank(record["meta"].get("whom"))]
+    if stated:  # the higher of the two versions
+        fresh_meta["whom"] = max(stated, key=lambda version: VERSIONS.index(version) if version in VERSIONS else -1)
+    fresh_meta.update(values)
+    if _blank(old["meta"].get("since")) and re.fullmatch(DATE, before):
+        fresh_meta["since"] = before  # the date the file's values were known from, before this refresh moves `as_of`
     front_out, seen = [], set()
     for line in front:
         key = line.split(":", 1)[0].strip() if ":" in line else None
@@ -1066,11 +1224,19 @@ def merge(file, fresh):
             seen.add(key)
         else:
             front_out.append(line)
+    if "since" in fresh_meta and "since" not in seen and "as_of" in seen:
+        at = next(i for i, line in enumerate(front_out) if line.startswith("as_of:"))
+        front_out.insert(at + 1, _meta_line("since", fresh_meta["since"]))
+        seen.add("since")
     front_out += [_meta_line(k, v) for k, v in fresh_meta.items() if k not in seen]
 
     result = "\n".join(["---"] + front_out + ["---"] + body_out)
     if _quoted(_body(serve(result))):
         result = re.sub(r"(?m)^quotes: .*$", "quotes: yes", result, count=1)
+    # A file that holds what a 0.1 record may not (`since`, `pinned`, a label, private notes) says 0.2.
+    meta = _front_matter(front_out)
+    if "whom" in meta and _record_version(meta["whom"], meta, _private(result, meta)) != str(meta["whom"]):
+        result = re.sub(r"(?m)^whom: .*$", "whom: 0.2", result, count=1)
     return result if result.endswith("\n") else result + "\n"
 
 
@@ -1110,10 +1276,21 @@ def main(argv):
         sys.stdout.write(serve(_slurp(args[0])))
         return 0
     if command == "merge":
+        last_seen = None
+        if "--last-seen" in args:
+            at = args.index("--last-seen")
+            try:
+                last_seen = json.loads(_slurp(args[at + 1])) if at + 1 < len(args) else None
+            except ValueError:
+                last_seen = None
+            if not isinstance(last_seen, dict):
+                print("usage: whom.py merge FILE FRESH [--last-seen PATH]; PATH holds a JSON object", file=sys.stderr)
+                return 2
+            args = args[:at] + args[at + 2:]
         if len(args) != 2:
-            print("usage: whom.py merge FILE FRESH", file=sys.stderr)
+            print("usage: whom.py merge FILE FRESH [--last-seen PATH]", file=sys.stderr)
             return 2
-        sys.stdout.write(merge(_slurp(args[0]), _slurp(args[1])))
+        sys.stdout.write(merge(_slurp(args[0]), _slurp(args[1]), last_seen))
         return 0
     if command == "trim":
         if len(args) != 3 or args[1] != "--max-chars" or not args[2].isdigit():

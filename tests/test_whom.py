@@ -9,7 +9,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
 import whom  # noqa: E402
+from fixtures import maya_file, maya_fresh  # noqa: E402
 
 
 def slurp(path):
@@ -65,6 +67,11 @@ title: VP Partnerships
 - O2 I will: send the sponsor deck and the gold-tier terms. (unconfirmed) [mail 2026-11-16]
 - O3 I will: Introduce Dana to our venue lead. (unconfirmed) [mail 2026-09-30]
 """
+
+
+def pin(text, keys):
+    """The file with `keys` pinned. It says 0.2: a 0.1 record holds no `pinned`."""
+    return swap(re.sub(r"(?m)^whom: .*$", "whom: 0.2", text, count=1), "\n---\n", "\npinned: [%s]\n---\n" % keys)
 
 
 def history_kinds(view):
@@ -696,7 +703,9 @@ class Refresh(unittest.TestCase):
 
     def test_what_the_owner_wrote_is_untouched(self):
         self.assertNotEqual(whom.to_json(FRESH)["person"], self.before["person"])
-        self.assertEqual(self.merged["person"], self.before["person"])
+        # FRESH gives no date for its values, so no value the file holds is replaced. A list only gains items.
+        gained = dict(self.before["person"], emails=self.before["person"]["emails"] + ["d.okafor@acme-robotics.example"])
+        self.assertEqual(self.merged["person"], gained)
         self.assertEqual(self.merged["who"], self.before["who"])
         self.assertEqual(self.merged["mutual"], self.before["mutual"])
         confirmed = [o for o in self.merged["open"] if o["confirmed"]]
@@ -763,6 +772,11 @@ class Refresh(unittest.TestCase):
     def test_a_refresh_is_stable(self):
         self.assertEqual(whom.merge(self.merged_text, FRESH), self.merged_text)
 
+    def test_with_every_person_key_pinned_the_person_is_untouched(self):
+        merged = whom.to_json(whom.merge(pin(FULL, "name, emails, phones, org, title"), FRESH))
+        self.assertEqual(merged["as_of"], "2026-12-05")  # the refresh happened
+        self.assertEqual(merged["person"], self.before["person"])
+
 
 class Log(unittest.TestCase):
     """The interaction log: dated History entries. A refresh adds to it and never removes from it."""
@@ -825,15 +839,23 @@ class Log(unittest.TestCase):
     def test_history_is_summary_lines_then_labelled_lines_then_dated_entries_newest_first(self):
         own = "- Waiting on: Their legal review. [mail 2026-11-25]"
         file = swap(FULL, "- Next: Send the deck", own + "\n- Next: Send the deck")
-        view = whom.to_json(whom.merge(file, FRESH))
+        view = whom.to_json(whom.merge(pin(file, "emails, title"), FRESH))
         self.assertEqual(history_kinds(view), ["summary"] + ["labelled"] * 5 + ["dated"] * 7)
-        # The program's own lines (the fresh one, then what it reports about the header), then the owner's in
+        # The program's own lines (the fresh one, then what it reports about a pinned key), then the owner's in
         # their order, then the line filed from Open.
         self.assertEqual([h["label"] for h in view["history"][1:6]], ["Next", "Changed", "Changed", "Waiting on", "Kept"])
         stamps = [(h["date"], h["time"] or "") for h in view["history"][6:]]
         self.assertEqual(stamps, sorted(stamps, reverse=True))
         self.assertEqual(stamps[0], ("2026-12-10", "15:00"))  # what is scheduled has the latest date
         self.assertEqual(stamps[-1], ("2026-09-10", ""))
+        # With nothing pinned there is no `Changed:` line, and the change entry the refresh writes is in the log.
+        view = whom.to_json(whom.merge(file, FRESH))
+        self.assertEqual(history_kinds(view), ["summary"] + ["labelled"] * 3 + ["dated"] * 8)
+        self.assertEqual([h["label"] for h in view["history"][1:4]], ["Next", "Waiting on", "Kept"])
+        stamps = [(h["date"], h["time"] or "") for h in view["history"][4:]]
+        self.assertEqual(stamps, sorted(stamps, reverse=True))
+        self.assertEqual([h["text"] for h in view["history"] if h["date"] == "2026-12-05"],
+                         ["Added d.okafor@acme-robotics.example to emails."])
 
     def test_loose_text_inside_history_is_kept(self):
         file = swap(FULL, "## History\n", "## History\nShe prefers the phone for anything urgent.\n")
@@ -916,29 +938,47 @@ class Filing(unittest.TestCase):
 
 
 class PersonKeys(unittest.TestCase):
-    """The person keys a file holds are the owner's. A refresh fills an empty one and reports a different value."""
+    """A person key follows dated evidence. FRESH gives none, so it replaces nothing, fills what is empty and adds
+    to a list. A pinned key never changes, and what the program found is reported on a `Changed:` line."""
 
     CHANGED = "- Changed: %s (unconfirmed) [refresh 2026-12-05]"
     EMAILS = CHANGED % "emails may also include d.okafor@acme-robotics.example."
     TITLE = CHANGED % "title may now be VP Partnerships."
+    ADDED = "- 2026-12-05: Added d.okafor@acme-robotics.example to emails. [refresh 2026-12-05]"
+    PINNED = pin(FULL, "emails, phones, title")
 
     def setUp(self):
         self.held = whom.to_json(FULL)["person"]
         self.offered = whom.to_json(FRESH)["person"]
         self.merged = whom.merge(FULL, FRESH)
+        self.pinned = whom.merge(self.PINNED, FRESH)
 
     @staticmethod
     def changed(text):
         return [line for line in text.splitlines() if line.startswith("- Changed: ")]
 
-    def test_a_key_the_file_holds_is_not_replaced(self):
+    @staticmethod
+    def log(text):
+        return [line for line in text.splitlines() if re.match(r"- \d{4}-\d{2}-\d{2}: (Changed|Set|Added|Removed) ", line)]
+
+    def test_a_key_the_file_holds_is_not_replaced_by_an_undated_value(self):
         self.assertEqual((self.held["title"], self.offered["title"]), ("Head of Partnerships", "VP Partnerships"))
         self.assertEqual(self.held["emails"], ["dana@acme-robotics.example", "dana.okafor@mail.example"])
         self.assertEqual(self.offered["emails"], ["dana@acme-robotics.example", "d.okafor@acme-robotics.example"])
         self.assertIn("as_of: 2026-12-05", self.merged.splitlines())  # the refresh happened
-        self.assertEqual(whom.to_json(self.merged)["person"], self.held)
         self.assertIn("title: Head of Partnerships", self.merged.splitlines())
-        self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example]", self.merged.splitlines())
+        # A list keeps every item it has and gains the one it does not list, with a change entry.
+        self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example, d.okafor@acme-robotics.example]",
+                      self.merged.splitlines())
+        self.assertEqual(whom.to_json(self.merged)["person"], dict(self.held, emails=self.held["emails"] + ["d.okafor@acme-robotics.example"]))
+        self.assertEqual((self.changed(self.merged), self.log(self.merged)), ([], [self.ADDED]))
+
+    def test_a_pinned_key_the_file_holds_is_not_replaced(self):
+        self.assertIn("as_of: 2026-12-05", self.pinned.splitlines())  # the refresh happened
+        self.assertEqual(whom.to_json(self.pinned)["person"], self.held)
+        self.assertIn("title: Head of Partnerships", self.pinned.splitlines())
+        self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example]", self.pinned.splitlines())
+        self.assertEqual(self.log(self.pinned), [])
 
     def test_a_key_the_file_holds_comes_back_exactly_as_typed(self):
         typed = 'title:   "Head of Partnerships"'
@@ -947,12 +987,14 @@ class PersonKeys(unittest.TestCase):
         self.assertNotIn(typed, whom.serve(file))  # not how the reader would write the same value
         self.assertEqual(self.offered["title"], "VP Partnerships")
         self.assertIn(typed, whom.merge(file, FRESH).splitlines())
+        self.assertIn(typed, whom.merge(pin(file, "title"), FRESH).splitlines())
 
     def test_a_key_the_file_holds_is_not_removed_when_the_fresh_record_has_none(self):
         self.assertEqual(self.held["phones"], ["+1 555 0100"])
         self.assertNotIn("phones", self.offered)
-        self.assertIn('phones: ["+1 555 0100"]', self.merged.splitlines())
-        self.assertEqual([line for line in self.changed(self.merged) if "phones" in line], [])
+        for merged in (self.merged, self.pinned):
+            self.assertIn('phones: ["+1 555 0100"]', merged.splitlines())
+            self.assertEqual([line for line in self.changed(merged) + self.log(merged) if "phones" in line], [])
 
     def test_a_key_the_file_has_no_value_for_is_filled(self):
         file = swap(swap(FULL, "org: Acme Robotics\n", ""), "title: Head of Partnerships", "title:")
@@ -965,64 +1007,96 @@ class PersonKeys(unittest.TestCase):
         self.assertEqual([after.get(key) for key in ("handles", "org", "title", "uid")],
                          [["@dana"], "Acme Robotics", "VP Partnerships", "dana-okafor-01"])
         self.assertEqual([line for line in merged.splitlines() if line.startswith("title:")], ["title: VP Partnerships"])
-        # A key the program filled was not the owner's to approve, so nothing is reported for it.
-        self.assertEqual(self.changed(merged), [self.EMAILS])
+        # Each value filled in has its change entry, dated the day of the refresh, and nothing is reported.
+        entry = "- 2026-12-05: %s [refresh 2026-12-05]"
+        self.assertEqual(self.log(merged), [self.ADDED, entry % "Added @dana to handles.", entry % "Set org to Acme Robotics.",
+                                            entry % "Set title to VP Partnerships.", entry % "Set uid to dana-okafor-01."])
+        self.assertEqual(self.changed(merged), [])
         self.assertEqual(whom.lint(merged), [])
-        # From then on the file holds it: the next refresh leaves it, and reports what differs.
+        # From then on the file holds it: a later value with no date does not replace it, and nothing is reported.
         later = swap(swap(fresh, "title: VP Partnerships", "title: Chief of Staff"), "uid: dana-okafor-01", "uid: dana-okafor-02")
         again = whom.merge(merged, later)
         self.assertEqual(whom.to_json(again)["person"], after)
-        self.assertEqual(self.changed(again), [self.EMAILS, self.CHANGED % "title may now be Chief of Staff.",
+        self.assertEqual((self.changed(again), self.log(again)), ([], self.log(merged)))
+        # Pinned, the keys the program filled stay as they are too, and what it found now is reported.
+        again = whom.merge(pin(merged, "title, uid"), later)
+        self.assertEqual(whom.to_json(again)["person"], after)
+        self.assertEqual(self.changed(again), [self.CHANGED % "title may now be Chief of Staff.",
                                                self.CHANGED % "uid may now be dana-okafor-02."])
 
-    def test_a_key_whose_fresh_value_differs_gets_exactly_one_changed_line(self):
+    def test_a_key_whose_undated_fresh_value_differs_gets_no_changed_line(self):
         differs = [key for key in self.offered if self.offered[key] != self.held[key]]
         self.assertEqual(differs, ["emails", "title"])  # name and org are the same in both
         self.assertEqual(self.changed(FULL) + self.changed(FRESH), [])
-        self.assertEqual(self.changed(self.merged), [self.EMAILS, self.TITLE])
-        reported = [h for h in whom.to_json(self.merged)["history"] if h["label"] == "Changed"]
+        self.assertEqual(self.changed(self.merged), [])
+        self.assertEqual(whom.to_json(self.merged)["person"]["title"], self.held["title"])
+
+    def test_a_pinned_key_whose_fresh_value_differs_gets_exactly_one_changed_line(self):
+        self.assertEqual(self.changed(self.PINNED) + self.changed(FRESH), [])
+        self.assertEqual(self.changed(self.pinned), [self.EMAILS, self.TITLE])
+        reported = [h for h in whom.to_json(self.pinned)["history"] if h["label"] == "Changed"]
         source = [{"label": "refresh", "date": "2026-12-05"}]  # the date is the fresh record's as_of
         self.assertEqual([(h["text"], h["confirmed"], h["sources"]) for h in reported],
                          [("emails may also include d.okafor@acme-robotics.example.", False, source),
                           ("title may now be VP Partnerships.", False, source)])
 
     def test_the_changed_line_goes_away_when_the_owner_adopts_the_value(self):
-        self.assertIn(self.TITLE, self.changed(self.merged))
-        adopted = swap(self.merged, "title: Head of Partnerships", "title: VP Partnerships")  # the owner edits the header
+        self.assertIn(self.TITLE, self.changed(self.pinned))
+        adopted = swap(self.pinned, "title: Head of Partnerships", "title: VP Partnerships")  # the owner edits the header
         again = whom.merge(adopted, FRESH)
         self.assertEqual(self.changed(again), [self.EMAILS])  # the other difference is still reported
         self.assertEqual(whom.to_json(again)["person"]["title"], "VP Partnerships")
+        self.assertEqual(self.log(again), [])  # a pinned key is the owner's alone: its edits are not logged
         both = swap(again, "emails: [dana@acme-robotics.example, dana.okafor@mail.example]",
                     "emails: [dana@acme-robotics.example, dana.okafor@mail.example, d.okafor@acme-robotics.example]")
         self.assertEqual(self.changed(whom.merge(both, FRESH)), [])
 
     def test_the_changed_line_goes_away_when_the_fresh_value_no_longer_differs(self):
-        self.assertIn(self.TITLE, self.changed(self.merged))
+        self.assertIn(self.TITLE, self.changed(self.pinned))
         back = swap(FRESH, "title: VP Partnerships", "title: head of  PARTNERSHIPS")  # case and white space do not count
-        again = whom.merge(self.merged, back)
+        again = whom.merge(self.pinned, back)
         self.assertEqual(self.changed(again), [self.EMAILS])
         self.assertIn("title: Head of Partnerships", again.splitlines())
+        # Not pinned, a value that differs only in case and white space changes nothing and logs nothing.
+        again = whom.merge(self.merged, back)
+        self.assertIn("title: Head of Partnerships", again.splitlines())
+        self.assertEqual((self.changed(again), self.log(again)), ([], [self.ADDED]))
 
-    def test_a_list_key_is_reported_for_the_items_the_file_does_not_list(self):
+    def test_a_list_key_gains_the_items_the_file_does_not_list(self):
         listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
         self.assertEqual((self.held["phones"], self.offered.get("phones")), (["+1 555 0100"], None))
         more = swap(FRESH, listed, "emails: [DANA@acme-robotics.example, d.okafor@acme-robotics.example, dana@new-co.example]")
         more = swap(more, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100", "+1 555 0199"]\n')
         self.assertEqual(whom.lint(more), [])
         merged = whom.merge(FULL, more)
+        person = whom.to_json(merged)["person"]
+        self.assertEqual((person["emails"], person["phones"]),
+                         (self.held["emails"] + ["d.okafor@acme-robotics.example", "dana@new-co.example"], ["+1 555 0100", "+1 555 0199"]))
+        entry = "- 2026-12-05: Added %s. [refresh 2026-12-05]"
+        self.assertEqual(self.log(merged), [entry % "dana@new-co.example to emails", self.ADDED, entry % "+1 555 0199 to phones"])
+        self.assertEqual(self.changed(merged), [])
+
+    def test_a_pinned_list_key_is_reported_for_the_items_the_file_does_not_list(self):
+        listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
+        more = swap(FRESH, listed, "emails: [DANA@acme-robotics.example, d.okafor@acme-robotics.example, dana@new-co.example]")
+        more = swap(more, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100", "+1 555 0199"]\n')
+        merged = whom.merge(self.PINNED, more)
         self.assertEqual(self.changed(merged),
                          [self.CHANGED % "emails may also include d.okafor@acme-robotics.example, dana@new-co.example.",
                           self.CHANGED % "phones may also include +1 555 0199.", self.TITLE])
         self.assertEqual((whom.to_json(merged)["person"]["emails"], whom.to_json(merged)["person"]["phones"]),
                          (self.held["emails"], self.held["phones"]))
 
-    def test_a_list_key_is_not_reported_when_the_fresh_record_lists_nothing_new(self):
+    def test_a_list_key_is_unchanged_when_the_fresh_record_lists_nothing_new(self):
         listed = "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example]"
         for fewer in ("emails: [dana.okafor@mail.example]",                               # one of the two the file lists
                       "emails: [Dana.Okafor@mail.example, dana@acme-robotics.example]"):  # both, in another order and case
             fresh = swap(FRESH, listed, fewer)
             self.assertNotEqual(whom.to_json(fresh)["person"]["emails"], self.held["emails"])
             merged = whom.merge(FULL, fresh)
+            self.assertEqual((self.changed(merged), self.log(merged)), ([], []), fewer)
+            self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example]", merged.splitlines())  # as typed
+            merged = whom.merge(self.PINNED, fresh)
             self.assertEqual(self.changed(merged), [self.TITLE], fewer)
             self.assertEqual(whom.to_json(merged)["person"]["emails"], self.held["emails"])
 
@@ -1033,25 +1107,45 @@ class PersonKeys(unittest.TestCase):
         labeled = swap(labeled, "org: Acme Robotics\n", 'org: Acme Robotics\nphones: ["+1 555 0100 (mobile)"]\n')
         self.assertEqual(whom.lint(labeled), [])
         self.assertEqual(len(whom.to_json(labeled)["person"]["labels"]), 3)  # precondition: every item has a label
-        self.assertEqual(self.changed(whom.merge(FULL, labeled)), [self.TITLE])
+        self.assertEqual(self.changed(whom.merge(self.PINNED, labeled)), [self.TITLE])
+        self.assertEqual(self.log(whom.merge(FULL, labeled)), [])  # nothing to add: the file lists every value
+        self.assertEqual(whom.to_json(whom.merge(FULL, labeled))["person"], self.held)
         # The other way round: the file's items have labels, the fresh record's do not.
-        file = swap(FULL, "emails: [dana@acme-robotics.example, dana.okafor@mail.example]",
-                    "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]")
-        self.assertEqual(self.changed(whom.merge(file, FRESH)), [self.EMAILS, self.TITLE])
-        # A value the file does not list is reported as the fresh record lists it, label and all.
-        new = swap(FRESH, listed, "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example (work)]")
-        self.assertEqual(self.changed(whom.merge(FULL, new)),
+        typed = "emails: [dana@acme-robotics.example (work), dana.okafor@mail.example (home)]"
+        self.assertEqual(self.changed(whom.merge(swap(self.PINNED, "emails: [dana@acme-robotics.example, dana.okafor@mail.example]", typed),
+                                                 FRESH)), [self.EMAILS, self.TITLE])
+        merged = whom.merge(swap(FULL, "emails: [dana@acme-robotics.example, dana.okafor@mail.example]", typed), FRESH)
+        self.assertIn(typed[:-1] + ", d.okafor@acme-robotics.example]", merged.splitlines())
+        self.assertEqual(self.log(merged), [self.ADDED])
+        # A value the file does not list is reported, or added, as the fresh record lists it, label and all.
+        new = swap(fresh, listed, "emails: [dana@acme-robotics.example, d.okafor@acme-robotics.example (work)]")
+        self.assertEqual(whom.lint(new), [])
+        self.assertEqual(self.changed(whom.merge(self.PINNED, new)),
                          [self.CHANGED % "emails may also include d.okafor@acme-robotics.example (work).", self.TITLE])
+        merged = whom.merge(FULL, new)
+        self.assertEqual(self.log(merged), ["- 2026-12-05: Added d.okafor@acme-robotics.example (work) to emails. [refresh 2026-12-05]"])
+        self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example, d.okafor@acme-robotics.example (work)]",
+                      merged.splitlines())
 
-    def test_a_refresh_that_reports_a_difference_is_stable(self):
-        self.assertEqual(self.changed(self.merged), [self.EMAILS, self.TITLE])
+    def test_a_refresh_that_changes_a_key_or_reports_a_difference_is_stable(self):
+        self.assertEqual(self.log(self.merged), [self.ADDED])
         self.assertEqual(whom.merge(self.merged, FRESH), self.merged)
         once = whom.merge(FILE, FRESH)
+        self.assertEqual(self.log(once), [self.ADDED])
+        self.assertEqual(whom.merge(once, FRESH), once)
+        self.assertEqual(self.changed(self.pinned), [self.EMAILS, self.TITLE])
+        self.assertEqual(whom.merge(self.pinned, FRESH), self.pinned)
+        once = whom.merge(pin(FILE, "emails, title"), FRESH)
         self.assertEqual(self.changed(once), [self.EMAILS, self.TITLE])
         self.assertEqual(whom.merge(once, FRESH), once)
 
     def test_a_refreshed_file_and_its_record_conform(self):
         merged = whom.merge(FILE, FRESH)
+        record = whom.serve(merged)
+        self.assertEqual([self.log(merged), self.log(record)], [[self.ADDED]] * 2)
+        self.assertEqual(whom.lint(merged, file=True), [])
+        self.assertEqual(whom.lint(record), [])
+        merged = whom.merge(pin(FILE, "emails, title"), FRESH)
         record = whom.serve(merged)
         self.assertEqual([self.changed(merged), self.changed(record)], [[self.EMAILS, self.TITLE]] * 2)
         self.assertEqual(whom.lint(merged, file=True), [])
@@ -1061,17 +1155,22 @@ class PersonKeys(unittest.TestCase):
         fresh = swap(swap(NEW, "as_of: 2026-11-28", "as_of: 2026-12-01"), "org: Northwind", 'org: Northwind "Events" Group')
         self.assertEqual(whom.to_json(fresh)["person"]["org"], 'Northwind "Events" Group')
         self.assertEqual((whom.to_json(NEW)["quotes"], whom.lint(fresh)), ("no", []))
-        merged = whom.merge(NEW, fresh)
+        merged = whom.merge(pin(NEW, "org"), fresh)
         self.assertEqual(self.changed(merged),
                          ["- Changed: org may now be Northwind 'Events' Group. (unconfirmed) [refresh 2026-12-01]"])
         self.assertEqual(whom.to_json(merged)["quotes"], "no")
         self.assertEqual(whom.lint(merged), [])
+        # Not pinned, the undated value changes nothing, so there is no line and no quote.
+        merged = whom.merge(NEW, fresh)
+        self.assertEqual((self.changed(merged), self.log(merged)), ([], []))
+        self.assertEqual((whom.to_json(merged)["quotes"], whom.to_json(merged)["person"]["org"]), ("no", "Northwind"))
 
     def test_a_changed_line_ends_in_one_period(self):
         fresh = swap(swap(NEW, "as_of: 2026-11-28", "as_of: 2026-12-01"), "org: Northwind", "org: Northwind Inc.")
         self.assertEqual(whom.to_json(fresh)["person"]["org"], "Northwind Inc.")
-        self.assertEqual(self.changed(whom.merge(NEW, fresh)),
+        self.assertEqual(self.changed(whom.merge(pin(NEW, "org"), fresh)),
                          ["- Changed: org may now be Northwind Inc. (unconfirmed) [refresh 2026-12-01]"])
+        self.assertEqual(self.changed(whom.merge(NEW, fresh)), [])
 
     def test_a_refresh_never_changes_owner(self):
         fresh = swap(FRESH, "owner: Riley Chen", "owner: R. Chen")
@@ -1090,6 +1189,201 @@ class PersonKeys(unittest.TestCase):
         after = whom.to_json(whom.merge(FULL, fresh))
         self.assertEqual((after["as_of"], after["fresh_until"], after["identity"], after["purpose"]),
                          ("2026-12-05", "2026-12-12", "probable", "weekly refresh"))
+
+
+class Evidence(unittest.TestCase):
+    """SPEC section 11.3: a person key moves with the newest dated evidence, and the old value stays in the log."""
+
+    CEO = "- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]"
+
+    @staticmethod
+    def log(text):
+        return [line for line in text.splitlines() if re.match(r"- \d{4}-\d{2}-\d{2}: (Changed|Set|Added|Removed) ", line)]
+
+    def test_an_owner_removal_stands_until_newer_evidence(self):
+        removed = whom.merge(maya_file(title=None), maya_fresh(), last_seen={"title": "Founder"})
+        self.assertIn("- 2026-12-01: Removed Founder from title. [owner 2026-12-01]", removed)
+        self.assertNotIn("\ntitle:", removed)  # maya_fresh() carries an undated title; it does not refill
+        self.assertNotIn("\ntitle:", whom.merge(removed, maya_fresh(title="CEO")))  # undated
+        self.assertNotIn("\ntitle:", whom.merge(removed, maya_fresh("- 2026-11-30: Changed title from Founder to CEO. [contacts 2026-11-30]", title="CEO")))
+        self.assertIn("\ntitle: CEO\n", whom.merge(removed, maya_fresh("- 2026-12-02: Changed title from Founder to CEO. [contacts 2026-12-02]", title="CEO", as_of="2026-12-02")))
+
+    def test_an_owner_edit_is_logged_and_dates_the_key(self):
+        file = maya_file(["- 2026-11-01: Changed title from Founder to CEO. [contacts 2026-11-01]"], title="Chair")
+        merged = whom.merge(file, maya_fresh("- 2026-11-30: Changed title from CEO to COO. [contacts 2026-11-30]", title="COO"))
+        self.assertIn("- 2026-12-01: Changed title from CEO to Chair. [owner 2026-12-01]", merged)
+        self.assertIn("\ntitle: Chair\n", merged)
+
+    def test_a_0_1_file_refreshed_with_a_0_2_record(self):
+        file = read("maya-torres.whom.md")
+        self.assertIn("\nwhom: 0.1\n", file)  # precondition
+        self.assertNotIn("\nsince:", file)  # precondition
+        merged = whom.merge(file, maya_fresh())
+        self.assertIn("\nwhom: 0.2\n", merged)
+        self.assertIn("\nsince: 2026-11-28\n", merged)
+        self.assertEqual(whom.lint(merged, file=True), [])
+
+    def test_a_refresh_with_a_dated_change_is_stable(self):
+        fresh = maya_fresh(self.CEO, title="CEO")
+        once = whom.merge(maya_file(), fresh)
+        self.assertEqual(self.log(once), [self.CEO])
+        self.assertEqual(whom.merge(once, fresh), once)
+        self.assertEqual(whom.lint(once, file=True), [])
+        # So is one that logs an owner edit, when the producer's last-seen values are not yet brought up to date.
+        seen = {"title": "Founder", "emails": ["maya@fernlight.example", "maya@old.example"]}
+        edited = swap(maya_file(title="Chair"), "emails: [maya@fernlight.example]", "emails: [maya@fernlight.example, m@home.example]")
+        once = whom.merge(edited, maya_fresh(), last_seen=seen)
+        self.assertEqual(sorted(self.log(once)), ["- 2026-12-01: Added m@home.example to emails. [owner 2026-12-01]",
+                                                  "- 2026-12-01: Changed title from Founder to Chair. [owner 2026-12-01]",
+                                                  "- 2026-12-01: Removed maya@old.example from emails. [owner 2026-12-01]"])
+        self.assertEqual(whom.merge(once, maya_fresh(), last_seen=seen), once)
+        self.assertEqual(whom.merge(once, maya_fresh()), once)
+
+    def test_the_entry_carries_the_date_and_the_source_tags_of_the_evidence(self):
+        entry = "- 2026-11-30: Changed title from Founder to CEO. [contacts 2026-11-29] [mail 2026-11-30]"
+        merged = whom.merge(maya_file(), maya_fresh(entry, title="CEO"))
+        self.assertIn("\ntitle: CEO\n", merged)
+        self.assertEqual(self.log(merged), [entry])
+        self.assertEqual(whom.value_date(whom.parse(merged), "title"), "2026-11-30")  # not the day of the refresh
+
+    def test_a_change_entry_in_the_fresh_record_is_evidence_and_is_never_copied(self):
+        stale = maya_fresh("- 2026-10-01: Changed title from CEO to Founder. [contacts 2026-10-01]")
+        merged = whom.merge(maya_file(["- 2026-11-01: Changed title from Founder to CEO. [contacts 2026-11-01]"], title="CEO"), stale)
+        self.assertEqual(self.log(merged), ["- 2026-11-01: Changed title from Founder to CEO. [contacts 2026-11-01]"])
+        # An entry about something that happened is still added, and so is not lost beside a change entry.
+        fresh = maya_fresh(self.CEO, title="CEO") + "- 2026-11-30: Call about the seed round. [calendar 2026-11-30]\n"
+        self.assertIn("- 2026-11-30: Call about the seed round. [calendar 2026-11-30]", whom.merge(maya_file(), fresh))
+
+    def test_evidence_that_does_not_give_the_fresh_value_does_not_date_it(self):
+        # The entry says CEO and the header says Chair: the header's value has no dated evidence.
+        merged = whom.merge(maya_file(), maya_fresh(self.CEO, title="Chair"))
+        self.assertIn("\ntitle: Founder\n", merged)
+        self.assertEqual(self.log(merged), [])
+        # An entry marked unconfirmed, or dated after the record, is not evidence either.
+        for entry in ("- 2026-12-01: Changed title from Founder to CEO. (unconfirmed) [contacts 2026-12-01]",
+                      "- 2026-12-09: Changed title from Founder to CEO. [contacts 2026-12-01]"):
+            fresh = "\n".join(maya_fresh(title="CEO").splitlines() + ["", "## History", entry, ""])
+            self.assertIn("\ntitle: Founder\n", whom.merge(maya_file(), fresh), entry)
+
+    def test_the_newest_change_goes_above_the_older_ones_of_its_date(self):
+        older = "- 2026-12-01: Changed title from Founder to COO. [contacts 2026-12-01]"
+        file = maya_file([older], title="Chair", as_of="2026-12-01")
+        merged = whom.merge(file, maya_fresh())
+        self.assertEqual(self.log(merged), ["- 2026-12-01: Changed title from COO to Chair. [owner 2026-12-01]", older])
+        self.assertEqual(whom.changes(whom.parse(merged), "title")[0]["new"], "Chair")
+
+    def test_an_owner_edit_is_found_from_the_last_seen_value_when_the_log_has_none(self):
+        merged = whom.merge(maya_file(title="Chair"), maya_fresh(self.CEO, title="CEO"), last_seen={"title": "Founder"})
+        self.assertEqual(self.log(merged), ["- 2026-12-01: Changed title from Founder to Chair. [owner 2026-12-01]"])
+        self.assertIn("\ntitle: Chair\n", merged)  # evidence of the same day is not later
+        # Without a last-seen value and without a change entry, the file's value is its baseline.
+        self.assertIn("\ntitle: CEO\n", whom.merge(maya_file(title="Chair"), maya_fresh(self.CEO, title="CEO")))
+        # A key the owner filled in is logged with `Set`.
+        filled = swap(maya_file(), "title: Founder\n", "title: Founder\nuid: maya-01\n")
+        self.assertEqual(self.log(whom.merge(filled, maya_fresh(), last_seen={"uid": ""})),
+                         ["- 2026-12-01: Set uid to maya-01. [owner 2026-12-01]"])
+
+    def test_a_list_key_gains_the_items_the_file_does_not_list(self):
+        fresh = maya_fresh("- 2026-11-30: Added maya@new.example (work) to emails. [contacts 2026-11-30]",
+                           emails="[MAYA@fernlight.example, maya@new.example (work), m@home.example]", phones='["+1 555 0199"]')
+        merged = whom.merge(maya_file(), fresh)
+        self.assertIn("\nemails: [maya@fernlight.example, maya@new.example (work), m@home.example]\n", merged)
+        self.assertIn('\nphones: ["+1 555 0187", "+1 555 0199"]\n', merged)  # a source never removes an item
+        self.assertEqual(self.log(merged), ["- 2026-12-01: Added m@home.example to emails. [refresh 2026-12-01]",
+                                            "- 2026-12-01: Added +1 555 0199 to phones. [refresh 2026-12-01]",
+                                            "- 2026-11-30: Added maya@new.example (work) to emails. [contacts 2026-11-30]"])
+        self.assertEqual(whom.lint(merged, file=True), [])
+        self.assertEqual(whom.merge(merged, fresh), merged)
+
+    def test_an_item_the_owner_removed_comes_back_only_with_later_evidence(self):
+        file = swap(maya_file(), "emails: [maya@fernlight.example]", "emails: [maya@fernlight.example, maya@old.example]")
+        seen = {"emails": ["maya@fernlight.example", "maya@old.example"]}
+        removed = whom.merge(maya_file(), maya_fresh(), last_seen=seen)
+        gone = "- 2026-12-01: Removed maya@old.example from emails. [owner 2026-12-01]"
+        self.assertEqual(self.log(removed), [gone])
+        self.assertEqual(self.log(whom.merge(file, maya_fresh(), last_seen=seen)), [])  # nothing was removed
+        both = "[maya@fernlight.example, maya@old.example]"
+        for fresh in (maya_fresh(emails=both),  # undated
+                      maya_fresh("- 2026-12-01: Added maya@old.example to emails. [contacts 2026-12-01]", emails=both)):
+            self.assertIn("\nemails: [maya@fernlight.example]\n", whom.merge(removed, fresh))
+        later = maya_fresh("- 2026-12-02: Added maya@old.example to emails. [contacts 2026-12-02]", emails=both, as_of="2026-12-02")
+        back = whom.merge(removed, later)
+        self.assertIn("\nemails: [maya@fernlight.example, maya@old.example]\n", back)
+        self.assertEqual(self.log(back), ["- 2026-12-02: Added maya@old.example to emails. [contacts 2026-12-02]", gone])
+
+    def test_a_pinned_key_is_not_filled_added_to_or_logged(self):
+        file = maya_file(title=None, pinned="[title, emails]")
+        fresh = maya_fresh("- 2026-12-01: Added m@home.example to emails. [contacts 2026-12-01]",
+                           emails="[maya@fernlight.example, m@home.example]")
+        merged = whom.merge(file, fresh, last_seen={"title": "Founder", "emails": []})
+        self.assertNotIn("\ntitle:", merged)
+        self.assertIn("\nemails: [maya@fernlight.example]\n", merged)
+        self.assertEqual(self.log(merged), [])
+        self.assertEqual([line for line in merged.splitlines() if line.startswith("- Changed: ")],
+                         ["- Changed: emails may also include m@home.example. (unconfirmed) [refresh 2026-12-01]",
+                          "- Changed: title may now be Founder. (unconfirmed) [refresh 2026-12-01]"])
+        self.assertIn("\npinned: [title, emails]\n", merged)
+
+    def test_a_change_that_cannot_be_logged_is_not_made(self):
+        file = maya_file(title="x` to y")
+        with self.assertRaises(whom.WhomError):  # precondition: this old value cannot be written in a change entry
+            whom.change_line("2026-12-01", "title", "changed", "x` to y", "CEO", "contacts")
+        merged = whom.merge(file, maya_fresh(self.CEO, title="CEO"))
+        self.assertIn("\ntitle: x` to y\n", merged)
+        self.assertEqual(self.log(merged), [])
+        self.assertIn("- Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]", merged)
+
+    def test_a_change_entry_with_a_quotation_mark_sets_quotes_to_yes(self):
+        file = maya_file(org=None)
+        self.assertIn("\nquotes: no\n", file)  # precondition
+        merged = whom.merge(file, maya_fresh(org='Fernlight "Health" Group'))
+        self.assertIn('- 2026-12-01: Set org to Fernlight "Health" Group. [refresh 2026-12-01]', merged)
+        self.assertIn("\nquotes: yes\n", merged)
+        self.assertEqual(whom.lint(merged, file=True), [])
+
+    def test_the_version_is_the_higher_of_the_two_and_since_is_set_once(self):
+        fresh = re.sub(r"(?m)^whom: .*$", "whom: 0.1", maya_fresh(), count=1)
+        self.assertEqual(whom.lint(fresh), [])
+        merged = whom.merge(maya_file(), fresh)
+        self.assertIn("\nwhom: 0.2\n", merged)
+        self.assertIn("\nas_of: 2026-12-01\nsince: 2026-11-28\n", merged)
+        again = whom.merge(merged, maya_fresh(as_of="2026-12-03"))
+        self.assertIn("\nas_of: 2026-12-03\nsince: 2026-11-28\n", again)  # never changed after
+        kept = whom.merge(maya_file(since="2025-03-02"), maya_fresh())
+        self.assertIn("\nsince: 2025-03-02\n", kept)
+        self.assertEqual(kept.count("since:"), 1)
+        # Two 0.1 documents give a 0.2 file: the file now holds `since`, which a 0.1 record may not.
+        old = whom.merge(read("maya-torres.whom.md"), fresh)
+        self.assertIn("\nwhom: 0.2\n", old)
+        self.assertEqual((whom.lint(old, file=True), whom.lint(whom.serve(old))), ([], []))
+
+
+class PersonKeysAreText(unittest.TestCase):
+    """SPEC section 3: the value of a person key is text, whatever it looks like."""
+
+    def test_a_person_key_is_never_read_as_a_number_or_a_truth_value(self):
+        text = swap(read("maya-torres.whom.md"), "title: Founder\n", 'title: true\nuid: 007\nhandles: [007, true, "@maya"]\n')
+        meta = whom.parse(text)["meta"]
+        self.assertEqual((meta["title"], meta["uid"], meta["handles"]), ("true", "007", ["007", "true", "@maya"]))
+        self.assertEqual((meta["phones"], meta["name"]), (["+1 555 0187"], "Maya Torres"))  # quotes still come off
+        person = whom.to_json(text)["person"]
+        self.assertEqual((person["title"], person["uid"]), ("true", "007"))
+        for written in (whom.serve(text), whom.trim(text, 5000), whom.merge(text, maya_fresh())):
+            again = whom.parse(written)["meta"]
+            self.assertEqual((again["title"], again["uid"], again["handles"]), ("true", "007", ["007", "true", "@maya"]))
+
+    def test_a_key_that_is_not_a_person_key_still_reads_as_a_number(self):
+        self.assertEqual(whom.parse(SMALL)["meta"]["max_chars"], 900)
+        own = whom.parse(swap(FILE, "relationship: customer\n", "relationship: customer\nvip: true\nrank: 3\n"))["meta"]
+        self.assertEqual((own["vip"], own["rank"]), (True, 3))
+
+    def test_a_change_to_a_key_that_looks_like_a_number_compares_as_text(self):
+        file = swap(maya_file(), "title: Founder\n", "title: Founder\nuid: 007\n")
+        same = whom.merge(file, maya_fresh(uid='"007"'), last_seen={"uid": "007"})
+        self.assertEqual(Evidence.log(same), [])
+        moved = whom.merge(file, maya_fresh("- 2026-12-01: Changed uid from 007 to 7. [contacts 2026-12-01]", uid='"7"'))
+        self.assertEqual(Evidence.log(moved), ["- 2026-12-01: Changed uid from 007 to 7. [contacts 2026-12-01]"])
+        self.assertEqual(whom.parse(moved)["meta"]["uid"], "7")
 
 
 class WholeFile(unittest.TestCase):
@@ -1196,7 +1490,7 @@ class WholeFile(unittest.TestCase):
         before, after = FILE.split("\n"), merged.split("\n")
         # Every line that is the owner's, and every log entry, is still there byte for byte.
         for line in before:
-            program_owned = (line.startswith(("as_of:", "fresh_until:"))
+            program_owned = (line.startswith(("whom:", "as_of:", "fresh_until:", "emails:"))
                              or "Last contact 2026-11-20" in line or "unconfirmed" in line)
             if not program_owned:
                 self.assertIn(line, after, line)
@@ -1209,9 +1503,14 @@ class WholeFile(unittest.TestCase):
         # The program's parts are new.
         self.assertIn("as_of: 2026-12-05", after)
         self.assertIn("fresh_until: 2026-12-12", after)
-        # The person's details are the owner's: what the program resolved is reported, not written.
+        self.assertIn("whom: 0.2", after)  # the file now holds `since`
+        self.assertIn("since: 2026-11-28", after)
+        # The person's details: a value the program gives no date for replaces nothing. A list gains an item,
+        # after the ones the owner listed, and the log says so.
         self.assertNotIn("title: VP Partnerships", after)
-        self.assertIn("- Changed: title may now be VP Partnerships. (unconfirmed) [refresh 2026-12-05]", after)
+        self.assertEqual([line for line in after if line.startswith("- Changed: ")], [])
+        self.assertIn("emails: [dana@acme-robotics.example, dana.okafor@mail.example, d.okafor@acme-robotics.example]", after)
+        self.assertIn("- 2026-12-05: Added d.okafor@acme-robotics.example to emails. [refresh 2026-12-05]", after)
         self.assertIn("- Last contact 2026-12-03, a call. [calendar 2026-12-03]", after)
         self.assertNotIn("Last contact 2026-11-20", merged)
         self.assertNotIn("Send the deck before the 3 December call.", merged)
@@ -1277,6 +1576,25 @@ class CommandLine(unittest.TestCase):
         code, out, err = self.run_main("trim", path, "--budget", "900")
         self.assertEqual((code, out), (2, ""))
         self.assertIn("--max-chars", err)
+
+    def test_merge_takes_the_last_seen_values_from_a_json_file(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            paths = [os.path.join(directory, name) for name in ("file.whom.md", "fresh.whom.md", "last_seen.json", "bad.json")]
+            for path, text in zip(paths, (maya_file(title=None), maya_fresh(), json.dumps({"title": "Founder"}), "[]")):
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            code, out, _ = self.run_main("merge", paths[0], paths[1], "--last-seen", paths[2])
+            self.assertEqual((code, out), (0, whom.merge(maya_file(title=None), maya_fresh(), last_seen={"title": "Founder"})))
+            self.assertIn("Removed Founder from title. [owner 2026-12-01]", out)
+            code, out, _ = self.run_main("merge", paths[0], paths[1])
+            self.assertEqual((code, out), (0, whom.merge(maya_file(title=None), maya_fresh())))
+            for wrong in (("merge", paths[0]), ("merge", paths[0], paths[1], "--last-seen"),
+                          ("merge", paths[0], paths[1], "--last-seen", paths[3])):
+                code, out, err = self.run_main(*wrong)
+                self.assertEqual((code, out), (2, ""), wrong)
+                self.assertIn("--last-seen", err)
 
     def test_the_usage_text_names_no_retired_flag(self):
         code, _, err = self.run_main()
@@ -1403,7 +1721,8 @@ class Changes(unittest.TestCase):
 
     def test_a_value_that_is_not_text_is_written_and_read_back_as_text(self):
         self.assertEqual(whom.parse(swap(read("maya-torres.whom.md"), "title: Founder\n",
-                                         "title: Founder\nuid: 12345\n"))["meta"]["uid"], 12345)  # precondition
+                                         "title: Founder\nuid: 12345\n"))["meta"]["uid"], "12345")  # a person key is text
+        # `change_line` still takes a value that is not text, from a caller that holds one.
         line = whom.change_line("2026-12-01", "uid", "set", None, 12345, "contacts")
         self.assertEqual(line, "- 2026-12-01: Set uid to 12345. [contacts 2026-12-01]")
         self.assertEqual(self.read(line), {"key": "uid", "kind": "set", "old": None, "new": "12345"})

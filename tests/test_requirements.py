@@ -16,7 +16,9 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
 import whom  # noqa: E402
+from fixtures import maya_file, maya_fresh  # noqa: E402
 
 
 def slurp(*parts):
@@ -88,27 +90,6 @@ name: Dana Okafor
   - mine: [mail 2026-12-02]
 """
 
-PERSON_KEYS = ["name", "emails", "phones", "handles", "org", "title", "uid"]
-
-# A file in which the owner has written every person key, and what a program
-# resolved for the same person on a later day: a different value for each.
-CURATED = swap(BASE, "name: Dana Okafor\n", """name: Dana Okafor
-emails: [dana@acme-robotics.example]
-phones: ["+1 555 0100"]
-handles: ["@dana"]
-org: Acme Robotics
-title: Head of Partnerships
-uid: dana-okafor-01
-""")
-RESOLVED = swap(FRESH, "name: Dana Okafor\n", """name: Dana A. Okafor
-emails: [dana@new-co.example]
-phones: ["+1 555 0199"]
-handles: ["@dana-okafor"]
-org: New Co
-title: Head of Platform
-uid: dana-okafor-02
-""")
-
 PRIVATE = ["## Private", "Under pressure to show results", "Her manager leaves in January",
            "## Prep", "## Ideas", "relationship: customer", "tags: [sponsor, summit-2027]",
            "Keep her copied on anything about the keynote."]
@@ -118,7 +99,7 @@ class Requirements(unittest.TestCase):
 
     def setUp(self):
         for name, text in (("BASE", BASE), ("FRESH", FRESH), ("FULL", FULL), ("UNKNOWN", UNKNOWN),
-                           ("AMBIGUOUS", AMBIGUOUS), ("CURATED", CURATED), ("RESOLVED", RESOLVED)):
+                           ("AMBIGUOUS", AMBIGUOUS)):
             self.assertEqual(whom.lint(text), [], "the %s fixture must conform before it is broken" % name)
         self.assertEqual(whom.lint(FILE, file=True), [], "the FILE fixture must conform as a file")
 
@@ -334,32 +315,21 @@ class Requirements(unittest.TestCase):
         self.assertEqual([(line["text"], line["confirmed"]) for line in view["open"]],
                          [("Send the sponsor deck.", True), ("Return the signed order form.", False)])
 
-    def test_r21_a_refresh_leaves_every_person_key_the_file_holds_unchanged(self):
-        held, offered = whom.to_json(CURATED)["person"], whom.to_json(RESOLVED)["person"]
-        self.assertEqual((sorted(held), sorted(offered)), (sorted(PERSON_KEYS), sorted(PERSON_KEYS)))
-        self.assertEqual([key for key in PERSON_KEYS if held[key] == offered[key]], [], "the program must offer another value")
-        typed = [line for line in CURATED.split("\n---\n", 1)[0].splitlines() if line.split(":")[0] in PERSON_KEYS]
-        self.assertEqual(len(typed), len(PERSON_KEYS))
-        merged = whom.merge(CURATED, RESOLVED)
-        self.assertIn("as_of: 2026-12-05", merged.splitlines(), "the refresh must have happened")
-        self.assertEqual(whom.to_json(merged)["person"], held)
-        self.assertEqual([line for line in typed if line not in merged.split("\n---\n", 1)[0].splitlines()], [])
+    def test_r21_a_person_key_changes_only_with_later_evidence(self):
+        file = maya_file(["- 2026-11-01: Changed title from Founder to CEO. [contacts 2026-11-01]"], title="CEO")
 
-    def test_r22_a_person_key_whose_fresh_value_differs_is_reported_unconfirmed_in_history(self):
-        held, offered = whom.to_json(CURATED)["person"], whom.to_json(RESOLVED)["person"]
-        self.assertEqual([key for key in PERSON_KEYS if held[key] == offered[key]], [], "every person key must differ")
-        self.assertNotIn("Changed", CURATED + RESOLVED)
-        self.assertNotIn("Changed", whom.merge(BASE, FRESH), "with nothing different there is nothing to report")
-        merged = whom.merge(CURATED, RESOLVED)
-        self.assertEqual(whom.lint(merged, file=True), [])
-        reported = [line for line in whom.to_json(merged)["history"] if line["label"] == "Changed"]
-        self.assertEqual([line["text"] for line in reported],
-                         ["name may now be Dana A. Okafor.", "emails may also include dana@new-co.example.",
-                          "phones may also include +1 555 0199.", "handles may also include @dana-okafor.",
-                          "org may now be New Co.", "title may now be Head of Platform.",
-                          "uid may now be dana-okafor-02."])
-        self.assertEqual([line for line in reported if line["confirmed"]], [])
-        self.assertEqual([line["sources"] for line in reported], [[{"label": "refresh", "date": "2026-12-05"}]] * 7)
+        def fresh(date, title):
+            return maya_fresh("- %s: Changed title from CEO to %s. [contacts %s]" % (date, title, date), title=title)
+        self.assertIn("\ntitle: CEO\n", whom.merge(file, fresh("2026-10-01", "Founder")))
+        self.assertIn("\ntitle: CEO\n", whom.merge(file, fresh("2026-11-01", "COO")))
+        self.assertIn("\ntitle: Chair\n", whom.merge(file, fresh("2026-12-01", "Chair")))
+
+    def test_r22_a_pinned_key_never_changes_and_a_difference_is_reported(self):
+        merged = whom.merge(maya_file(pinned="[title]"),
+                            maya_fresh("- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO"))
+        self.assertIn("\ntitle: Founder\n", merged)
+        self.assertIn("- Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]", merged)
+        self.assertNotIn("Changed title from Founder to CEO", merged)
 
     def test_r23_a_record_made_from_a_file_with_private_notes_says_so(self):
         self.assertIn("\n## Private\n", FILE)  # precondition
@@ -393,6 +363,22 @@ class Requirements(unittest.TestCase):
                       "Changed private notes. [she is under pressure 2026-11-27]"):
             leaked = swap(FILE, "## History\n", "## History\n- 2026-11-27: %s\n" % entry)
             self.assertTrue(any("private notes" in p for p in whom.lint(leaked, file=True)), entry)
+
+    def test_r26_a_change_entry_keeps_the_old_value(self):
+        merged = whom.merge(maya_file(), maya_fresh("- 2026-12-01: Changed title from Anything to CEO. [contacts 2026-12-01]", title="CEO"))
+        self.assertIn("\ntitle: CEO\n", merged)
+        self.assertIn("- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]", merged)
+
+    def test_r27_an_undated_value_only_fills_a_blank(self):
+        filled = whom.merge(maya_file(title=None), maya_fresh(title="CEO"))
+        self.assertIn("\ntitle: CEO\n", filled)
+        self.assertIn("Set title to CEO.", filled)
+        self.assertIn("\ntitle: Founder\n", whom.merge(maya_file(), maya_fresh(title="CEO")))
+
+    def test_r28_a_missing_fresh_value_never_removes_a_key(self):
+        merged = whom.merge(maya_file(), maya_fresh(drop=("phones", "org")))
+        self.assertIn('\nphones: ["+1 555 0187"]\n', merged)
+        self.assertIn("\norg: Fernlight\n", merged)
 
 
 # ---------------------------------------------------------------- README and tests stay in step
