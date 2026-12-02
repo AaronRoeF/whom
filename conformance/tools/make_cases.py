@@ -33,6 +33,43 @@ from test_requirements import AMBIGUOUS, BASE, FILE, FRESH, FULL, UNKNOWN  # noq
 
 INPUTS = ("input.whom.md", "fresh.whom.md", "last_seen.json")
 
+# A record with text outside ASCII in every place the format reads: accented letters, Chinese, Japanese and Korean
+# characters, and emoji, which are outside the first plane of Unicode. Served, it is 885 code points, so
+# `max_chars: 900` makes it exactly 900. Every person in it is invented.
+WIDE = """---
+whom: 0.2
+owner: Renée Çelik
+as_of: 2026-11-28
+identity: confirmed
+quotes: yes
+name: 山田 花子
+emails: [hanako@yamada-kobo.example (work)]
+handles: ["@花子🌸 (line)"]
+org: 山田工房
+title: Directrice générale
+---
+
+# 山田 花子
+
+## Who
+- Role: Leads 山田工房, a paper studio in Kyōto. [crm 2026-11-20]
+- Goes by: 花子さん; friends say Hana 🌸. [notes 2025-06-01]
+- Family: Partner 김민준; a daughter, Zoë. [texts 2023-04-02]
+
+## History
+- Next: Send the washi samples 📦 to Zürich. [mail 2026-11-25]
+- 2026-11-20 10:00: Call about the Noël order; she said “très bien”. [メール 2026-11-21]
+- 2026-11-18: Changed title from Gérante to Directrice générale. [名刺 2026-11-18]
+
+## Open
+- O1 I will: Send the café invoice in ¥. [mail 2026-11-16]
+
+## Mutual
+- M1 2026-11-17: 500 sheets of 和紙 at €4 each, before Noël.
+  - mine: "500 sheets at €4." [mail 2026-11-16]
+  - theirs: 「はい、500枚で。」 "Oui, d'accord 👍" [メール 2026-11-17]
+"""
+
 
 def example(name):
     with open(os.path.join(ROOT, "examples", name), encoding="utf-8", newline="") as handle:
@@ -497,6 +534,39 @@ def build():
          "so the comma inside it does not split it; one that holds an apostrophe is written between double ones", marked)
     assert "\nhandles: ['maya \"the fern\", clinic forum', \"it's maya, clinic forum\"]\n" in whom.serve(marked)
     assert whom.to_json(whom.serve(marked))["person"]["handles"] == ['maya "the fern", clinic forum', "it's maya, clinic forum"]
+
+    # ------------------------------------------------------------ text outside ASCII, and input that is almost valid
+    at_limit = whom.trim(WIDE, 900)
+    case("reading-text-outside-ascii", "accented letters, Chinese, Japanese and Korean characters and emoji in the front matter, "
+         "the title, the lines and the source labels are read and written as they are; cut to 900, the record is exactly 900 "
+         "code points, though more UTF-16 units and more bytes, so nothing is dropped", WIDE)
+    assert whom.lint(WIDE) == [] and whom.serve(WIDE) == WIDE
+    assert at_limit == swap(WIDE, "\n---\n\n", "\nmax_chars: 900\n---\n\n")
+    assert len(at_limit) == 900 < len(at_limit.encode("utf-16-le")) // 2 < len(at_limit.encode("utf-8"))
+    over = swap(WIDE, "Hana 🌸.", "Hana 🌸🌸.")
+    change = "- 2026-11-18: Changed title from Gérante to Directrice générale. [名刺 2026-11-18]\n"
+    case("trim-one-code-point-over-900", "the same record with one more emoji is 901 code points with `max_chars: 900`, one too "
+         "many, so the oldest log entry goes: the change entry", over)
+    assert whom.lint(over) == [] and len(swap(over, "\n---\n\n", "\nmax_chars: 900\n---\n\n")) == 901
+    assert whom.trim(over, 900) == swap(swap(over, "\n---\n\n", "\nmax_chars: 900\n---\n\n"), change, "")
+    case("reading-crlf-line-endings", "a record with CRLF line endings reads as the same record with LF; what a reader writes has LF",
+         BASE.replace("\n", "\r\n"))
+    case("reading-byte-order-mark", "a byte-order mark before the front matter is skipped, and no reader writes one",
+         "\ufeff" + BASE)
+    case("reading-no-final-newline", "a record whose last line has no line ending reads whole; what a reader writes ends with one",
+         BASE[:-1])
+    assert BASE.endswith("]\n") and not BASE.endswith("\n\n")
+    for name in ("reading-crlf-line-endings", "reading-byte-order-mark", "reading-no-final-newline"):
+        text = cases[name][1]["input.whom.md"]
+        assert text != BASE and whom.lint(text) == [] and whom.serve(text) == whom.serve(BASE), name
+        assert whom.to_json(text) == whom.to_json(BASE) and whom.trim(text, 400) == whom.trim(BASE, 400), name
+    names = swap(swap(AMBIGUOUS, "query: Dana\n", "query: Dana O'\n"),
+                 'candidates: ["Dana Okafor <dana@acme-robotics.example>", "Dana Okoro <dana@okoro-design.example>"]',
+                 "candidates: [Dana O'Neil, Dana O'Brien]")
+    case("quoting-an-apostrophe-in-a-name", "an apostrophe inside an item that is not quoted is text, in a name as in an address: "
+         "`[Dana O'Neil, Dana O'Brien]` is two candidates, and each is written as it is, without quotation marks", names)
+    assert whom.lint(names) == [] and whom.to_json(names)["candidates"] == ["Dana O'Neil", "Dana O'Brien"]
+    assert whom.serve(names) == names
     return cases
 
 

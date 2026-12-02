@@ -48,14 +48,18 @@ arguments to see it.
 - `merge-*`, `time-*`, `json-*`, `quoting-*`, `reading-*`: a refresh with a
   full fresh record, the owner's edits, a refresh that must change nothing or
   must fail, clock times that must not order the log, every kind of change
-  entry in the JSON view, how a value is quoted when it is written, and a
-  file with a byte-order mark and CRLF line endings. Some `merge-*` cases
-  must be refused: the reader prints nothing and exits 1.
+  entry in the JSON view, how a value is quoted when it is written, and
+  input that is easy to misread: a byte-order mark, CRLF line endings, no
+  final line ending, and text outside ASCII (accented letters, Chinese,
+  Japanese and Korean characters, emoji). Some `merge-*` cases must be
+  refused: the reader prints nothing and exits 1.
 - `heading-*`: private notes under a heading that is not exactly
   `## Private`. No record may hold them. Also which headings `lint` counts
   as a problem, and which are the owner's own.
 - `lint-*`: slips that `lint` must count as a problem.
-- `trim-*`: a record cut to a size limit and cut again.
+- `trim-*`: a record cut to a size limit and cut again, and a record that
+  is one code point over the limit. `reading-text-outside-ascii` is exactly
+  at the limit of 900 when characters are counted as code points.
 
 To see what each case pins:
 

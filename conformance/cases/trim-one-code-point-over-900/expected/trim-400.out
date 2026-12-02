@@ -1,0 +1,19 @@
+---
+whom: 0.2
+owner: Renée Çelik
+as_of: 2026-11-28
+identity: confirmed
+quotes: no
+name: 山田 花子
+emails: [hanako@yamada-kobo.example (work)]
+handles: ["@花子🌸 (line)"]
+org: 山田工房
+title: Directrice générale
+max_chars: 400
+omitted: [who, history, mutual]
+---
+
+# 山田 花子
+
+## Open
+- O1 I will: Send the café invoice in ¥. [mail 2026-11-16]

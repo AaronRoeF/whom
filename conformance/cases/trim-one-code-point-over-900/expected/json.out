@@ -1,0 +1,159 @@
+{
+  "whom": "0.2",
+  "owner": "Renée Çelik",
+  "as_of": "2026-11-28",
+  "identity": "confirmed",
+  "quotes": "yes",
+  "person": {
+    "name": "山田 花子",
+    "emails": [
+      "hanako@yamada-kobo.example"
+    ],
+    "handles": [
+      "@花子🌸"
+    ],
+    "org": "山田工房",
+    "title": "Directrice générale",
+    "labels": {
+      "emails": {
+        "hanako@yamada-kobo.example": "work"
+      },
+      "handles": {
+        "@花子🌸": "line"
+      }
+    }
+  },
+  "who": [
+    {
+      "label": "Role",
+      "text": "Leads 山田工房, a paper studio in Kyōto.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "crm",
+          "date": "2026-11-20"
+        }
+      ]
+    },
+    {
+      "label": "Goes by",
+      "text": "花子さん; friends say Hana 🌸🌸.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "notes",
+          "date": "2025-06-01"
+        }
+      ]
+    },
+    {
+      "label": "Family",
+      "text": "Partner 김민준; a daughter, Zoë.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "texts",
+          "date": "2023-04-02"
+        }
+      ]
+    }
+  ],
+  "history": [
+    {
+      "label": "Next",
+      "date": null,
+      "time": null,
+      "text": "Send the washi samples 📦 to Zürich.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-25"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-20",
+      "time": "10:00",
+      "text": "Call about the Noël order; she said “très bien”.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "メール",
+          "date": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "label": null,
+      "date": "2026-11-18",
+      "time": null,
+      "text": "Changed title from Gérante to Directrice générale.",
+      "confirmed": true,
+      "sources": [
+        {
+          "label": "名刺",
+          "date": "2026-11-18"
+        }
+      ],
+      "change": {
+        "key": "title",
+        "kind": "changed",
+        "old": "Gérante",
+        "new": "Directrice générale"
+      }
+    }
+  ],
+  "open": [
+    {
+      "id": "O1",
+      "by": "me",
+      "text": "Send the café invoice in ¥.",
+      "state": "open",
+      "confirmed": true,
+      "due": null,
+      "from": null,
+      "sources": [
+        {
+          "label": "mail",
+          "date": "2026-11-16"
+        }
+      ]
+    }
+  ],
+  "mutual": [
+    {
+      "id": "M1",
+      "status": "agreed",
+      "date": "2026-11-17",
+      "statement": "500 sheets of 和紙 at €4 each, before Noël.",
+      "why": null,
+      "instead_of": [],
+      "mine": {
+        "text": "\"500 sheets at €4.\"",
+        "quote": "500 sheets at €4.",
+        "sources": [
+          {
+            "label": "mail",
+            "date": "2026-11-16"
+          }
+        ]
+      },
+      "theirs": {
+        "text": "「はい、500枚で。」 \"Oui, d'accord 👍\"",
+        "quote": "Oui, d'accord 👍",
+        "sources": [
+          {
+            "label": "メール",
+            "date": "2026-11-17"
+          }
+        ]
+      },
+      "done": null,
+      "supersedes": null,
+      "superseded_by": null,
+      "match": "9657ec6a7a24169d"
+    }
+  ]
+}
