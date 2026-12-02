@@ -247,20 +247,28 @@ def check(case, here, work, reader):
     return len(ops) + len(extra), lines + extra
 
 
-def write(case, here, work, reader):
-    """Replace a case's expected/ folder with what the reader prints when run in the working copy.
-    Return a problem line or None."""
+def collect(case, here, work, reader):
+    """Run every operation of a case in its working copy. Return ({operation: result}, problem line or None)."""
     results = {}
     for name, args in operations(here):
         result = run(reader, args, work)
         if result is None:
-            return "%s %s: timed out after %d seconds; nothing written for this case" % (case, name, TIMEOUT)
+            return None, "%s %s: timed out after %d seconds; nothing written for this case" % (case, name, TIMEOUT)
         results[name] = result
     if all(code == 2 for _, code, _ in results.values()):
         # A reader that was not found or does not know its arguments: its empty outputs are not expectations.
-        last = [err.strip().splitlines()[-1].decode("utf-8", "replace") for _, _, err in results.values() if err.strip()]
-        return "%s: the reader exited 2 on every operation; nothing written for this case%s" % (
-            case, "; stderr: " + last[-1] if last else "")
+        return None, "%s: the reader exited 2 on every operation; nothing written for this case%s" % (
+            case, _last_stderr(results))
+    return results, None
+
+
+def _last_stderr(results):
+    last = [err.strip().splitlines()[-1].decode("utf-8", "replace") for _, _, err in results.values() if err.strip()]
+    return "; stderr: " + last[-1] if last else ""
+
+
+def store(here, results):
+    """Replace a case's expected/ folder with what the reader printed."""
     expected = os.path.join(here, "expected")
     os.makedirs(expected, exist_ok=True)
     for old in os.listdir(expected):
@@ -271,7 +279,6 @@ def write(case, here, work, reader):
             handle.write(got)
     with open(os.path.join(expected, "exit.json"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(json.dumps({name: code for name, (_, code, _) in results.items()}, indent=2) + "\n")
-    return None
 
 
 def main(argv):
@@ -295,7 +302,7 @@ def main(argv):
     if not cases:
         print("no cases in %s" % CASES, file=sys.stderr)
         return 2
-    total, lines = 0, []
+    total, lines, collected = 0, [], {}
     try:
         for case in cases:
             here = os.path.join(CASES, case)
@@ -307,11 +314,13 @@ def main(argv):
             with tempfile.TemporaryDirectory() as scratch:
                 work = working_copy(here, scratch)
                 if options.write:
-                    found = write(case, here, work, reader)
+                    results, found = collect(case, here, work, reader)
                     total += 1
                     if found:
                         lines.append(found)
                         print(found)
+                    else:
+                        collected[here] = results
                     continue
                 checks, found = check(case, here, work, reader)
             total += checks
@@ -322,7 +331,17 @@ def main(argv):
         print("cannot run the reader %r: %s" % (options.reader, problem), file=sys.stderr)
         return 2
     if options.write:
-        print("wrote expected/ for %d of %d cases" % (total - len(lines), len(cases)))
+        # Nothing is written until every case has run. A reader that fails on everything (a crash, exit 1 each
+        # time) would leave empty outputs that the same broken reader then passes, so none of it is written.
+        everything = [result for results in collected.values() for result in results.values()]
+        if everything and all(code != 0 for _, code, _ in everything):
+            lines.append("the reader exited with an error on every operation of every case; nothing written%s"
+                         % _last_stderr({n: r for n, r in enumerate(everything)}))
+            print(lines[-1])
+            collected = {}
+        for here, results in collected.items():
+            store(here, results)
+        print("wrote expected/ for %d of %d cases" % (len(collected), len(cases)))
     else:
         print("%d cases, %d checks, %d failed" % (len(cases), total, len(lines)))
     return 1 if lines else 0

@@ -21,6 +21,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 READER = r'''
 import json, os, sys
 sys.stdout.reconfigure(encoding="utf-8")
+if sys.argv[1] == "crash":
+    raise RuntimeError("this reader fails on everything")  # exit 1, nothing on standard output
 if sys.argv[1] == "usage":
     print("usage: reader OPERATION FILE", file=sys.stderr)
     sys.exit(2)
@@ -326,6 +328,20 @@ class RunnerTest(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, reader)
             self.assertNotIn("wrote expected/ for 3", done.stdout)
             self.assertEqual(self.snapshot(), before, reader)  # nothing was written over the expected outputs
+
+    def test_write_refuses_a_reader_that_fails_on_every_operation(self):
+        self.expect_by_hand()
+        before = self.snapshot()
+        done = subprocess.run([sys.executable, os.path.join(self.kit, "run.py"), "--write", "--reader",
+                               shlex.join([sys.executable, os.path.join(self.kit, "reader.py"), "crash"])],
+                              cwd=self.kit, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("every operation of every case", done.stdout)
+        self.assertIn("wrote expected/ for 0 of 3 cases", done.stdout)
+        self.assertEqual(self.snapshot(), before)
+        # One operation that works is enough: lint may exit 1 everywhere, and that is an answer.
+        done = self.kit_run("--write", "--case", "one")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_with_no_cases_the_kit_cannot_run(self):
         shutil.rmtree(os.path.join(self.kit, "cases"))

@@ -131,7 +131,9 @@ committed input is not what that script builds.
 
 `--write` writes nothing for a case when the reader exits 2 on every operation
 of it, which is what a reader that was not found or does not know its arguments
-does. Empty outputs from a broken command never become expectations.
+does. It writes nothing at all when the reader exits with an error on every
+operation of every case, which is what a reader that crashes does. Empty
+outputs from a broken command never become expectations.
 
 `tests/mutants.py` breaks the reference reader once for each requirement and
 runs the kit against each broken reader. The kit must fail every one. If it
