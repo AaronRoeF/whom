@@ -1265,5 +1265,114 @@ class CommandLine(unittest.TestCase):
             self.assertNotIn(retired, err)
 
 
+class Changes(unittest.TestCase):
+    """SPEC section 5.2: a change to a front-matter key is a dated History entry with fixed wording."""
+
+    def read(self, line):
+        return whom.read_change(whom.read_entry({"line": line[2:], "sub": []}))
+
+    def test_every_change_line_reads_back(self):
+        for key, kind, old, new in [("title", "changed", "Founder", "CEO"), ("org", "set", None, "Fernlight"),
+                                    ("emails", "added", None, "maya@new.example (work)"), ("title", "removed", "CEO", None)]:
+            line = whom.change_line("2026-12-01", key, kind, old, new, "contacts")
+            change = self.read(line)
+            self.assertEqual((change["key"], change["kind"], change["old"], change["new"]), (key, kind, old, new))
+
+    def test_the_five_forms_are_written_word_for_word(self):
+        self.assertEqual(whom.change_line("2026-12-01", "title", "changed", "Founder", "CEO", "contacts"),
+                         "- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]")
+        self.assertEqual(whom.change_line("2026-12-01", "org", "set", None, "Fernlight", "contacts"),
+                         "- 2026-12-01: Set org to Fernlight. [contacts 2026-12-01]")
+        self.assertEqual(whom.change_line("2026-12-01", "emails", "added", None, "maya@new.example (work)", "contacts"),
+                         "- 2026-12-01: Added maya@new.example (work) to emails. [contacts 2026-12-01]")
+        self.assertEqual(whom.change_line("2026-12-01", "title", "removed", "CEO", None, "owner"),
+                         "- 2026-12-01: Removed CEO from title. [owner 2026-12-01]")
+        self.assertEqual(self.read(whom.private_change_line("2026-12-01", "owner")),
+                         {"key": None, "kind": "private", "old": None, "new": None})
+
+    def test_a_value_that_holds_from_or_to_reads_back(self):
+        cases = [("title", "changed", "Founder", "Head of Sales to Clinics"),
+                 ("title", "changed", "Assistant to the Director", "Director"),
+                 ("title", "changed", "Chief of Staff to the CEO", "Envoy from Fernlight to Acme"),
+                 ("title", "set", None, "Envoy to Acme from Fernlight"),
+                 ("title", "removed", "Envoy from Fernlight to Acme", None),
+                 ("handles", "added", None, "from to (signal)"),
+                 ("org", "set", None, "Fernlight Inc."),
+                 ("org", "changed", "Fernlight Inc.", "Fernlight Health Inc.")]
+        for key, kind, old, new in cases:
+            line = whom.change_line("2026-12-01", key, kind, old, new, "contacts")
+            change = self.read(line)
+            self.assertEqual((change["key"], change["kind"], change["old"], change["new"]), (key, kind, old, new), line)
+        # Only an old value that holds ` to ` needs marking off; everything else is written as given.
+        self.assertEqual(whom.change_line("2026-12-01", "title", "changed", "Founder", "Head of Sales to Clinics", "contacts"),
+                         "- 2026-12-01: Changed title from Founder to Head of Sales to Clinics. [contacts 2026-12-01]")
+        self.assertEqual(whom.change_line("2026-12-01", "title", "changed", "Assistant to the Director", "Director", "contacts"),
+                         "- 2026-12-01: Changed title from `Assistant to the Director` to Director. [contacts 2026-12-01]")
+
+    def test_a_change_line_that_would_not_read_back_is_refused(self):
+        for key, kind, old, new in [("title", "changed", "a` to b", "c"), ("my key", "set", None, "x"),
+                                    ("title", "set", None, "two\nlines"), ("title", "set", None, ""),
+                                    ("title", "promoted", "a", "b")]:
+            with self.assertRaises(whom.WhomError, msg=(key, kind, old, new)):
+                whom.change_line("2026-12-01", key, kind, old, new, "contacts")
+
+    def test_an_ordinary_entry_is_not_a_change(self):
+        for line in ("2026-11-20: Call. Dana raised the program committee. [meeting-notes 2026-11-20]",
+                     "2026-11-20: Set up to discuss pricing. [calendar 2026-11-20]",  # `up` is not a key
+                     "Set title to CEO. [contacts 2026-11-20]",  # no date: a summary line
+                     "Changed: title may now be CEO. (unconfirmed) [refresh 2026-12-01]",
+                     "2026-11-20: Changed title from Founder to CEO [contacts 2026-11-20]"):  # no period
+            self.assertIsNone(whom.read_change(whom.read_entry({"line": line, "sub": []})), line)
+
+    def test_of_two_changes_on_one_date_the_higher_one_is_current(self):
+        text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                    "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n"
+                    "- 2026-11-27: Changed title from Founder to CEO. [contacts 2026-11-27]\n"
+                    "- 2026-11-27: Changed title from CEO to Founder. [owner 2026-11-27]\n")
+        record = whom.parse(text)
+        self.assertEqual(whom.value_date(record, "title"), "2026-11-27")
+        self.assertEqual(whom.changes(record, "title")[0]["new"], "CEO")
+        self.assertEqual(whom.value_date(record, "org"), "2026-11-28")  # no entry, no since: as_of
+
+    def test_changes_are_newest_first_whatever_the_order_of_the_log(self):
+        text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                    "- 2026-11-02: Set title to Founder. [contacts 2026-11-02]\n"
+                    "- 2026-11-27: Changed title from Founder to CEO. [contacts 2026-11-27]\n"
+                    "- 2026-11-27: Added maya@new.example (work) to emails. [contacts 2026-11-25]\n"
+                    "- 2026-11-10: Changed private notes. [owner 2026-11-10]\n")
+        self.assertEqual(whom.lint(text), [])
+        record = whom.parse(text)
+        found = whom.changes(record, "title")
+        self.assertEqual([(c["date"], c["kind"], c["new"]) for c in found],
+                         [("2026-11-27", "changed", "CEO"), ("2026-11-02", "set", "Founder")])
+        self.assertEqual(found[0]["sources"], [{"label": "contacts", "date": "2026-11-27"}])
+        self.assertEqual([c["new"] for c in whom.changes(record, "emails")], ["maya@new.example (work)"])
+        self.assertEqual(whom.changes(record, "org"), [])
+        self.assertEqual([c["date"] for c in whom.changes(record, None)], ["2026-11-10"])  # the Private changes
+
+    def test_value_date_falls_back_to_since_and_then_to_as_of(self):
+        maya = read("maya-torres.whom.md")
+        self.assertEqual(whom.value_date(whom.parse(maya), "title"), "2026-11-28")
+        since = swap(maya, "as_of: 2026-11-28\n", "as_of: 2026-11-28\nsince: 2025-03-02\n")
+        self.assertEqual(whom.value_date(whom.parse(since), "title"), "2025-03-02")
+
+    def test_the_json_view_reports_a_change_entry_as_a_change(self):
+        text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                    "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n"
+                    "- 2026-11-27: Changed title from Founder to CEO. [contacts 2026-11-27]\n")
+        history = whom.to_json(text)["history"]
+        self.assertEqual(history[-1]["change"], {"key": "title", "kind": "changed", "old": "Founder", "new": "CEO"})
+        self.assertEqual(history[-1]["text"], "Changed title from Founder to CEO.")
+        self.assertEqual([i for i in history[:-1] if "change" in i], [])
+
+    def test_a_private_change_entry_is_checked_in_a_record_too(self):
+        text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                    "- 2026-11-27: Changed private notes about the round. [owner 2026-11-27]\n")
+        self.assertTrue(any("private notes" in p for p in whom.lint(text)))
+        under = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
+                     "- 2026-11-27: Changed private notes. [owner 2026-11-27]\n  - She is under pressure.\n")
+        self.assertTrue(any("private notes" in p for p in whom.lint(under)))
+
+
 if __name__ == "__main__":
     unittest.main()

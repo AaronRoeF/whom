@@ -278,6 +278,57 @@ its start.
   newest first. A refresh adds to the log and never removes from it
   (section 11.3).
 
+A **change entry** is a dated entry that records a change to a
+front-matter key. It is part of the log, so it is never removed, and the
+value a key had before is not lost. Its text is exactly one of five
+sentences:
+
+```
+- 2026-11-27: Changed title from Founder to CEO. [contacts 2026-11-27]
+- 2026-11-27: Set org to Fernlight. [contacts 2026-11-27]
+- 2026-11-27: Added maya@new.example (work) to emails. [contacts 2026-11-27]
+- 2026-11-27: Removed maya@old.example from emails. [owner 2026-11-27]
+- 2026-11-27: Changed private notes. [owner 2026-11-27]
+```
+
+| Sentence | Records |
+|---|---|
+| `Changed <key> from <old> to <new>.` | A value replaced by another |
+| `Set <key> to <new>.` | A key that had no value given one |
+| `Added <value> to <key>.` | An item added to a list |
+| `Removed <value> from <key>.` | An item taken out of a list, or a single value cleared |
+| `Changed private notes.` | A change to the Private section (section 11.1) |
+
+- `<key>` is a front-matter key this document defines (section 3). A
+  dated entry that names any other word there is an ordinary entry.
+- A producer that writes a change entry MUST use these words, in this
+  order, with one space between them, and MUST end the sentence with one
+  period. Nothing else comes before the source tags. A dated entry in any
+  other wording is not a change entry.
+- A value is written exactly as the front matter holds it, with its label
+  if it has one (section 3). A value MAY contain spaces and periods. The
+  period that ends the sentence is not part of the value, so a value that
+  ends in a period is followed by a second one: `Set org to Acme Inc..`
+- The key has no space in it, so `Set`, `Added` and `Removed` read one way
+  only: in `Set` the value is everything after the first ` to `, in
+  `Added` everything before the last ` to `, and in `Removed` everything
+  before the last ` from `.
+- In `Changed`, the old value ends at the first ` to `. The new value is
+  everything after it and MAY contain ` to `:
+  `Changed title from Founder to Head of Sales to Clinics.` A producer
+  MUST write an old value that contains ` to `, or that begins with a
+  backtick, between backticks:
+  ``Changed title from `Assistant to the Director` to Director.`` A
+  consumer that finds a backtick right after `from ` reads the old value
+  up to the first `` ` to ``. A producer MUST NOT write a change entry
+  that does not read back as the change it records; an old value that
+  contains `` ` to `` cannot be written in one.
+- A consumer finds the newest change to a key by date. Of two change
+  entries with the same date, the one higher in the file is the newer.
+- The date a value dates from is the date of the newest change entry for
+  its key. With no change entry it is `since`, and with no `since` it is
+  `as_of`.
+
 **Labeled lines** begin with a label (section 5.1). These History labels
 are common:
 
@@ -671,6 +722,19 @@ All of it is the owner's. A program:
 
 `whom.py serve` makes the record from a file.
 
+A producer MAY record in History that the Private section changed. When it
+does, it MUST write the change entry `Changed private notes.` (section
+5.2) and the entry MUST carry no content: no text from the Private section
+before or after the change, and no lines under it. The entry says that the
+notes changed and when, and nothing of what they say.
+
+```
+- 2026-12-01: Changed private notes. [owner 2026-12-01]
+```
+
+`whom.py lint` reports a dated entry that begins `Changed private notes`
+and holds anything besides that sentence and its source tags.
+
 ### 11.2 Whose content is whose
 
 | Content | Whose | On refresh |
@@ -780,7 +844,8 @@ It contains nothing that is not in the record.
   "since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned",
   "private": true,
   "who":      [ { "label", "text", "confirmed": true | false, "sources": [ { "label", "date" } ] } ],
-  "history":  [ { "label", "date", "time", "text", "confirmed": true | false, "sources" } ],
+  "history":  [ { "label", "date", "time", "text", "confirmed": true | false, "sources",
+                  "change": { "key", "kind": "changed" | "set" | "added" | "removed" | "private", "old", "new" } } ],
   "open":     [ { "id", "by": "me" | "them", "text", "state": "open" | "done" | "dropped",
                   "confirmed": true | false, "due", "from", "sources" } ],
   "mutual":   [ { "id", "status": "agreed" | "proposed" | "done" | "superseded", "date", "statement",
@@ -800,6 +865,10 @@ It contains nothing that is not in the record.
   present only when some value has a label.
 - In `history`, `date` and `time` are null unless the item is a dated
   entry. A summary line has a null `label` and a null `date`.
+- In `history`, `change` is present only when the item is a change entry
+  (section 5.2). `old` is null for `set` and `added`, and `new` is null
+  for `removed`. For `private`, `key`, `old` and `new` are all null.
+  `text` still holds the sentence as written.
 - `confirmed` is false when the line is marked `unconfirmed`, and true
   otherwise.
 - In `open`, `state` is `open` unless the line is marked `done` or

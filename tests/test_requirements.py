@@ -377,6 +377,16 @@ class Requirements(unittest.TestCase):
         self.assertEqual(person["emails"], ["maya@fernlight.example", "maya@home.example"])
         self.assertEqual(person["labels"], {"maya@fernlight.example": "work", "maya@home.example": "home"})
 
+    def test_r25_a_private_change_entry_holds_no_private_text(self):
+        self.assertEqual(whom.private_change_line("2026-12-01", "owner"),
+                         "- 2026-12-01: Changed private notes. [owner 2026-12-01]")
+        self.assertEqual(whom.lint(FILE, file=True), [])  # precondition
+        clean = swap(FILE, "## History\n", "## History\n" + whom.private_change_line("2026-12-01", "owner") + "\n")
+        self.assertEqual(whom.lint(clean, file=True), [])  # precondition: the entry with no content is valid
+        leaked = swap(FILE, "## History\n",
+                      "## History\n- 2026-12-01: Changed private notes: under pressure to show results. [owner 2026-12-01]\n")
+        self.assertTrue(any("private notes" in p for p in whom.lint(leaked, file=True)))
+
 
 # ---------------------------------------------------------------- README and tests stay in step
 

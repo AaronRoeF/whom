@@ -54,6 +54,7 @@ LABEL = re.compile(r"^([A-Z][A-Za-z]*(?: [A-Za-z]+){0,2}): (.+)$")
 UNCONFIRMED = re.compile(r"\s*\(unconfirmed\)$")
 LIST_LABEL = re.compile(r"^(.*\S) \(([a-z][a-z -]{0,19})\)$")  # `+1 555 0142 (mobile)`: a value and its label
 LABELED_KEYS = ("emails", "phones", "handles")  # the list keys whose items may carry a label
+PRIVATE_CHANGE = "Changed private notes"  # a change to the Private section is logged as these words and a period
 
 
 class WhomError(ValueError):
@@ -238,6 +239,93 @@ def read_entry(item):
     return out
 
 
+# A change entry: a dated History entry whose text is one of five fixed sentences. The key has no space in it, so
+# `Set`, `Added` and `Removed` split one way only. In `Changed`, the old value ends at the first ` to `; an old value
+# that holds ` to ` is written between backticks.
+_KEY = "(?P<key>%s)" % "|".join(DEFINED_KEYS)
+CHANGE_FORMS = (
+    ("changed", re.compile(r"^Changed %s from `(?P<old>.+?)` to (?P<new>.+)\.$" % _KEY)),
+    ("changed", re.compile(r"^Changed %s from (?P<old>.+?) to (?P<new>.+)\.$" % _KEY)),
+    ("set", re.compile(r"^Set %s to (?P<new>.+)\.$" % _KEY)),
+    ("added", re.compile(r"^Added (?P<new>.+) to %s\.$" % _KEY)),
+    ("removed", re.compile(r"^Removed (?P<old>.+) from %s\.$" % _KEY)),
+)
+
+
+def read_change(entry):
+    """The change a History entry records, or None when the entry is not a change entry.
+
+    Takes what `read_entry` returns. Gives `{"key", "kind", "old", "new"}`; `kind` is `changed`, `set`, `added`,
+    `removed` or `private`. A value the form does not have is None; a Private change has no key and no values.
+    """
+    if not entry or not entry["date"]:
+        return None
+    if entry["text"] == PRIVATE_CHANGE + ".":
+        return {"key": None, "kind": "private", "old": None, "new": None}
+    for kind, form in CHANGE_FORMS:
+        match = form.match(entry["text"])
+        if match:
+            found = match.groupdict()
+            return {"key": found["key"], "kind": kind, "old": found.get("old"), "new": found.get("new")}
+    return None
+
+
+def change_line(date, key, kind, old, new, source):
+    """The History line for one change: `- DATE: Changed title from Founder to CEO. [source DATE]`.
+
+    Values are written as given, label and all. Raises WhomError for a change that would not read back as given.
+    """
+    if kind == "private":
+        return private_change_line(date, source)
+    if kind == "changed":
+        marked = "`%s`" % old if " to " in str(old) or str(old).startswith("`") else old
+        words = "Changed %s from %s to %s." % (key, marked, new)
+    elif kind == "set":
+        words = "Set %s to %s." % (key, new)
+    elif kind == "added":
+        words = "Added %s to %s." % (new, key)
+    elif kind == "removed":
+        words = "Removed %s from %s." % (old, key)
+    else:
+        raise WhomError("a change is changed, set, added, removed or private, not `%s`" % kind)
+    line = "- %s: %s [%s %s]" % (date, words, source, date)
+    wanted = {"key": key, "kind": kind, "old": old if kind in ("changed", "removed") else None,
+              "new": new if kind != "removed" else None}
+    entry = read_entry({"line": line[2:], "sub": []})
+    if read_change(entry) != wanted or entry["sources"] != [{"label": source, "date": date}]:
+        raise WhomError("this change cannot be written as one History entry that reads back as given: %s" % words)
+    return line
+
+
+def private_change_line(date, source):
+    """The History line for a change to the Private section. It says that the notes changed and nothing of what."""
+    return "- %s: %s. [%s %s]" % (date, PRIVATE_CHANGE, source, date)
+
+
+def changes(record, key):
+    """The change entries for `key` in a parsed record, newest first. `key` None gives the Private changes.
+
+    Each is what `read_change` gives, with the entry's `date` and `sources`. The log is newest first: of two
+    entries with one date, the one higher in the file is the newer.
+    """
+    found = []
+    for item in record["sections"].get("History", []):
+        entry = read_entry(item)
+        change = read_change(entry)
+        if change and change["key"] == key:
+            found.append(dict(change, date=entry["date"], sources=entry["sources"]))
+    return sorted(found, key=lambda change: change["date"], reverse=True)  # stable: file order within a date
+
+
+def value_date(record, key):
+    """The date the value of `key` dates from: its newest change entry, else `since`, else `as_of`."""
+    found = changes(record, key)
+    if found:
+        return found[0]["date"]
+    dated = record["meta"].get("since") or record["meta"].get("as_of")
+    return str(dated) if dated else None
+
+
 def read_open(item):
     """An Open line: `O1 I will: what. (due 2026-11-30, from M2)`. The parentheses are optional."""
     text, sources = _split_sources(item["line"])
@@ -408,6 +496,13 @@ def lint(text, file=False):
     for section in ("Who", "History"):
         for n, item in enumerate(record["sections"].get(section, []), 1):
             need_sources("%s line %d" % (section, n), _claim(item["line"])[2])
+    for n, item in enumerate(record["sections"].get("History", []), 1):
+        entry = read_entry(item)
+        # A change to the Private section is logged as that sentence alone: nothing of the notes goes with it.
+        if entry["date"] and entry["text"].startswith(PRIVATE_CHANGE) and (
+                entry["text"] != PRIVATE_CHANGE + "." or item["sub"]):
+            say("History line %d: an entry for a change to the private notes reads `%s.` and holds nothing else"
+                % (n, PRIVATE_CHANGE))
 
     open_ids, mutual_ids = set(), set()
     opens = [read_open(i) for i in record["sections"].get("Open", [])]
@@ -515,6 +610,10 @@ def to_json(text):
         return out
     out["who"] = [read_who(i) for i in sections.get("Who", [])]
     out["history"] = [read_entry(i) for i in sections.get("History", [])]
+    for entry in out["history"]:
+        change = read_change(entry)
+        if change:
+            entry["change"] = change
     out["open"] = []
     for entry in (read_open(i) for i in sections.get("Open", [])):
         if entry:

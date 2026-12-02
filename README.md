@@ -360,6 +360,10 @@ requirement to prove each test can fail. The full format is in
 
 - **R24.** WHERE an email address or phone number carries a label, the JSON view SHALL report that label.
 
+**Changes**
+
+- **R25.** WHEN a program records a change to the Private section, the program SHALL write an entry that holds no text from the Private section.
+
 ## What a file should hold
 
 A WHOM.md file is your private notes about another person. They didn't write
