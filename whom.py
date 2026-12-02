@@ -330,6 +330,8 @@ def lint(text, file=False):
         say("front matter: `identity` must be one of %s" % ", ".join(sorted(IDENTITY)))
     if meta.get("quotes", "") != "" and meta["quotes"] not in QUOTES:
         say("front matter: `quotes` must be no or yes")
+    if "private" in meta and meta["private"] != "yes":
+        say("front matter: `private` must be yes, or left out")
     if not record["title"]:
         say("the body must start with a `# ` title")
 

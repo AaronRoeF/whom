@@ -26,8 +26,8 @@ Most programs only read records. The rules a reader needs, gathered here:
 - A record is stale when the consumer's date today, in its own time zone,
   is later than `fresh_until` (section 3).
 - A record never holds the owner's private notes (section 11.1).
-- A record with `private: yes` is partial: the file it was made from holds
-  private notes that the record leaves out (section 3).
+- A record with `private: yes` is partial: the file it was made from has a
+  Private section with content, which the record leaves out (section 3).
 
 Why the format exists, with an example, is in [README.md](README.md).
 
@@ -87,7 +87,7 @@ comma, a colon, or a bracket. Nested structures are not used.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `whom` | yes | Format version, `0.2`. A document written to version 0.1 says `0.1`. A consumer accepts both. |
+| `whom` | yes | Format version, `0.2`. A document written to version 0.1 says `0.1`. A consumer MUST accept both. |
 | `owner` | yes | Whose file this is. |
 | `as_of` | yes | Date the document was produced, `YYYY-MM-DD`. |
 | `since` | no | Date from which the file's values are known, `YYYY-MM-DD`. |
@@ -103,7 +103,7 @@ comma, a colon, or a bracket. Nested structures are not used.
 | `omitted` | no | Sections left out to meet the size limit, lower case. |
 | `purpose` | no | What the record was requested for, in a few words. |
 | `pinned` | no | List of person keys that only the owner changes, such as `[title]`. |
-| `private` | no | `yes` when the record is partial: the file it was made from holds private notes (section 11.1). |
+| `private` | no | `yes` when the record is partial: the file it was made from has a Private section with content (section 11.1). |
 
 A record MUST NOT contain other keys. A file MAY. They are the owner's
 (section 11).
@@ -122,12 +122,13 @@ The defined keys are of two kinds:
 `owner`, `since`, `pinned` and `private` are neither kind. A refresh never
 changes them.
 
-`private: yes` tells a consumer that the record is partial. A program that
-makes a record MUST write it when the document's Private section holds at
-least one line that is not blank, or when the document already says
-`private: yes`. A record keeps it when it is served again or cut to a size
-limit (section 10). The mark is never taken away: a wrong one costs little,
-and a lost one hides that the record is partial.
+`private: yes` tells a consumer that the record is partial. If the key is
+present, its value MUST be `yes`. A program that makes a record MUST write
+it when the document's Private section holds at least one line that is not
+blank, or when the document already says `private: yes`. A record keeps it
+when it is served again or cut to a size limit (section 10). The mark is
+never taken away: a wrong one costs little, and a lost one hides that the
+record is partial.
 
 `fresh_until` is written by the program that refreshes the file. The owner
 decides how often a tool refreshes the file, and the tool writes the date
@@ -136,6 +137,12 @@ stale when the consumer's date today, in its own time zone, is later than
 `fresh_until`.
 
 `whom` is compared as text: `0.1` and `0.10` are different versions.
+
+A record keeps the version of the file it was made from: serving a file or
+cutting it to a size limit does not change `whom`. Only a refresh changes it
+(section 11.3). So a document that says `0.1` MAY carry keys that 0.2
+defines, such as `since`, `pinned` and `private`. A 0.1 consumer ignores
+them, as it ignores any key it does not know (section 0).
 
 The person keys map onto JSContact (RFC 9553):
 
@@ -633,7 +640,9 @@ All of it is the owner's. A program:
 - MUST NOT include any of it in a record, in the JSON view, or in a record
   cut to a size limit;
 - MUST NOT read the Private section unless the owner has allowed that
-  program to. Which of their tools may read it is the owner's choice;
+  program to. Which of their tools may read it is the owner's choice.
+  Checking whether the section holds a line that is not blank, to write
+  `private: yes` (section 3), is not reading it;
 - MUST NOT change any of it when it refreshes the file.
 
 `whom.py serve` makes the record from a file.
@@ -770,7 +779,8 @@ It contains nothing that is not in the record.
   section arrays.
 - `private` is `true` when the record says `private: yes`, and absent
   otherwise. The JSON view of a file is the JSON view of the record made
-  from it, so it says `private` when the file holds private notes.
+  from it, so it says `private` when the file has a Private section with
+  content.
 
 ## 13. Serving records
 

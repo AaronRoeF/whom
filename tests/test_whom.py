@@ -337,7 +337,16 @@ class Rules(unittest.TestCase):
         text = read("maya-torres.whom.md")
         self.assertEqual(whom.lint(text), [])
         self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.2")), [])
-        self.assertTrue(whom.lint(swap(text, "whom: 0.1", "whom: 0.10")))
+        self.assertEqual(whom.lint(swap(text, "whom: 0.1", "whom: 0.10")), ["front matter: `whom` must be 0.1 or 0.2"])
+
+    def test_private_is_yes_or_left_out(self):
+        marked = whom.serve(FILE)
+        self.assertEqual(whom.lint(marked), [])
+        for value in ("no", "true", "Yes", '""'):
+            found = whom.lint(swap(marked, "\nprivate: yes\n", "\nprivate: %s\n" % value))
+            self.assertEqual(found, ["front matter: `private` must be yes, or left out"], value)
+        in_file = swap(FILE, "tags: [sponsor, summit-2027]\n", "tags: [sponsor, summit-2027]\nprivate: no\n")
+        self.assertEqual(whom.lint(in_file, file=True), ["front matter: `private` must be yes, or left out"])
 
     def test_the_retired_keys_are_not_part_of_a_record(self):
         found = self.problems("owner: Riley Chen", "holder: Riley Chen")
@@ -1047,6 +1056,20 @@ class WholeFile(unittest.TestCase):
         self.assertEqual(whom.serve(record), record)
         said = swap(read("maya-torres.whom.md"), "quotes: no\n", "quotes: no\nprivate: yes\n")
         self.assertIn("\nprivate: yes\n", whom.serve(said))
+
+    def test_a_private_section_of_blank_lines_gives_no_mark(self):
+        empty = read("maya-torres.whom.md") + "\n## Private\n\n   \n"
+        self.assertEqual(whom.lint(empty, file=True), [])
+        self.assertNotIn("private:", whom.serve(empty))
+        self.assertNotIn("private", whom.to_json(empty))
+        self.assertIn("\nprivate: yes\n", whom.serve(empty + "- One note.\n"))  # one line is enough
+
+    def test_serving_and_trimming_keep_the_version(self):
+        for version in ("0.1", "0.2"):
+            text = re.sub(r"(?m)^whom: .*$", "whom: " + version, FILE, count=1)
+            self.assertIn("\nwhom: %s\n" % version, text)
+            for out in (whom.serve(text), whom.trim(text, 600), whom.trim(text, 10)):
+                self.assertIn("\nwhom: %s\n" % version, out)
 
     def test_private_yes_survives_the_trim_floor(self):
         for text in (FILE, whom.serve(FILE)):
