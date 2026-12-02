@@ -208,8 +208,8 @@ History holds summary lines (first and last contact, how often, who
 starts), labeled lines such as `Next:`, `Kept:` and `Changed:`, and dated
 entries. A dated entry after `as_of` is scheduled. One on or before it is
 part of the log, newest first. There's one log for two things: what
-happened between you, one line per interaction, and every change to the
-person's details, one line per change:
+happened between you, one line per interaction, and changes to the
+person's details, one line per change a program made or found:
 
 ```
 - 2026-11-24: Added +1 555 0187 (mobile) to phones. [contacts 2026-11-24]
@@ -221,7 +221,10 @@ A change entry is one of five fixed sentences, so a program can find the
 newest change to a key. One of them, `Changed private notes.`, says that
 your private notes changed and when, and nothing of what they say.
 
-The log is optional. A refresh adds to it and never removes from it. When
+The log is optional, and it isn't a full history: a value the file started
+with has no line, an edit of yours is logged only when the program knows
+what it last wrote, and a line for your private notes is optional. A
+refresh adds to the log and never removes from it. When
 a record is cut to a size, log lines go first: change entries before
 interaction entries, each kind oldest first. See
 [SPEC.md, section 5.2](SPEC.md#52-the-three-kinds-of-history-line).

@@ -82,8 +82,27 @@ front matter
 ## 3. Front matter
 
 One `key: value` per line. A value is a string, an integer, `true`/`false`,
-or an inline list `[a, b]`. Quote a string or a list item if it contains a
-comma, a colon, or a bracket. Nested structures are not used.
+or an inline list `[a, b]`. Nested structures are not used.
+
+A string or a list item MAY be written between quotation marks, a pair of
+`"` or a pair of `'`. The marks are not part of the value. A consumer MUST
+accept a value with or without them: `phones: [+1 555 0100]` and
+`phones: ["+1 555 0100"]` are the same list.
+
+A program that writes a document MUST quote exactly as follows, so that two
+programs write the same value as the same bytes. It writes `"`, never `'`.
+
+- A list item is quoted when it contains a comma, a colon, `[`, `]`, `<`
+  or `>`, or when it begins with `+` or `@`. No other item is quoted.
+- A string that is not in a list is quoted when it contains a comma, a
+  colon, `[` or `]`, when it is made of digits only, when it is `true` or
+  `false`, or when it begins and ends with the same quotation mark. No
+  other string is quoted.
+
+`whom.py serve`, `trim` and `merge` write every front-matter line they
+produce this way, so a record made from a file with `phones: [+1 555 0100]`
+says `phones: ["+1 555 0100"]`. A line of the owner's that a refresh does
+not change stays as the owner wrote it (section 11.3).
 
 The value of a person key (below) is always text, and so is every item of a
 list. A consumer MUST NOT read one as a number or as `true`/`false`:
@@ -288,9 +307,12 @@ its start.
   and has not happened yet.
 - A dated entry on or before `as_of` is part of **the log**. There is one
   log, and it holds two kinds of entry: what happened between the two
-  people, one entry per interaction, and each change to a person key or
-  to the Private section, one change entry per change (below). The log is
-  optional. It SHOULD be newest first. A refresh adds to the log and never
+  people, one entry per interaction, and changes to a person key or to the
+  Private section, one change entry per change that is logged (below). Not
+  every change is: a value the file started with has no entry, an edit of
+  the owner's is logged only when the program knows the value it last
+  wrote (section 11.3), and an entry for the Private section is optional
+  (section 11.1). The log is optional. It SHOULD be newest first. A refresh adds to the log and never
   removes from it (section 11.3).
 
 A **change entry** is a dated entry that records a change to a person key
@@ -727,10 +749,10 @@ separate notes file.
 A file MAY contain a `## Private` section, for notes the owner would not
 want to share with others: psychological and character material, and
 sensitive personal information. That covers the owner's own read of the
-person or of a situation, health, family trouble, finances and pay, job
-moves that are not public, what was told in confidence, what other people
-said about the person, legal matters, credentials, and deal terms that are
-not public.
+person or of a situation. It also covers health, family trouble, finances
+and pay, job moves that are not public, what was told in confidence, what
+other people said about the person, legal matters, credentials, and deal
+terms that are not public.
 
 An owner SHOULD keep it light. A file of sensitive facts about people is a
 liability if it leaks. What is truly private is better kept elsewhere, or
@@ -746,11 +768,16 @@ What a contact card holds is never private: names, titles,
 organizations, email addresses, phone numbers, postal addresses, birthdays,
 websites, social profiles, and related people as a card lists them. Such a
 fact goes in the front matter or in Who, where a record carries it, even
-when a private note also mentions it. A producer MUST NOT keep one only in
-the Private section.
+when a private note also mentions it. A program that first writes a file,
+or converts notes into one, MUST NOT keep one only in the Private section.
 
-When it is unclear whether a fact is private, a producer SHOULD put it in
-the Private section. Nothing is lost, and the owner can move it out later.
+When it is unclear whether a fact is private, a program that first writes
+a file, or converts notes into one, SHOULD put it in the Private section.
+Nothing is lost, and the owner can move it out later.
+
+Both rules are for the program that fills the Private section. A refresh
+never changes that section (below), so neither asks a refresh to move
+anything in or out of it.
 
 A private note stays when it is out of date. A program MUST NOT drop one
 for its age: an old note can still be useful context.
@@ -878,17 +905,23 @@ A program that refreshes a file:
 
 #### Private notes in the summary and in Open
 
-A program that writes the summary lines or finds Open lines may know of
-interactions and outcomes that only the Private section records. It keeps
-the record true without letting the notes out:
+A program allowed to read the Private section (section 11.1) that writes
+the summary lines or finds Open lines may know of interactions and
+outcomes that only that section records. It keeps the record true without
+letting the notes out. These two rules apply to such a program only:
 
 - A summary line that gives the date of the last contact MUST count the
   interactions that only the Private section records, so the date a record
   gives is the true one. The line MUST NOT carry anything else the private
   notes say about them.
-- A program MUST NOT write an Open line for a promise whose outcome, kept
-  or dropped, the Private section records. The promise is not open, and a
-  record would show it as open.
+- The program MUST NOT write an Open line for a promise whose outcome,
+  kept or dropped, the Private section records. The promise is not open,
+  and a record would show it as open.
+
+A program that is not allowed to read the Private section cannot know
+either thing and is not asked to. Making a record from a file
+(`whom.py serve`) does not read the section: it hands over the summary
+and Open lines the file holds.
 
 #### Person keys
 
@@ -1160,9 +1193,19 @@ Also new in 0.2:
 - Labels on the items of `emails`, `phones` and `handles`, as a contact
   card has them: `dana@acme-robotics.example (work)`. The JSON view keeps
   the plain values and adds `person.labels` (sections 3 and 12).
-- Change entries: the log records each change to a person key or to the
-  Private section, in one of five fixed sentences (section 5.2). There is
-  one log for interactions and changes.
+- In the JSON view (section 12): `since` and `pinned`, `private: true`
+  when the record says `private: yes`, and `change` on each History item
+  that is a change entry.
+- A program that writes a document quotes a string or a list item by one
+  exact rule, and a consumer accepts a value quoted or not (section 3).
+- A record leaves out a History entry that tries to log a change to the
+  private notes and holds more than the bare sentence (section 11.1).
+- Change entries: the log records the changes a refresh makes to a person
+  key and the owner's edits it finds, and it may record that the Private
+  section changed, in one of five fixed sentences (section 5.2). There is
+  one log for interactions and changes. It is not a full history: a value
+  the file started with has no entry, and an edit the program cannot tell
+  from that value is not logged (section 11.3).
 - One order for the log: by date, then by place in the file. A time never
   orders (sections 5.2, 10 and 11.3). A size limit drops change entries
   before interaction entries (section 10).
