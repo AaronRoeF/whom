@@ -339,20 +339,20 @@ def private_change_line(date, source):
 def changes(record, key, as_of=None):
     """The change entries for `key` in a parsed record, newest first. `key` None gives the Private changes.
 
-    Each is what `read_change` gives, with the entry's `date`, `time` and `sources`. Newest is by date, then by
-    time, then by place in the file: of two entries with one date and time, the higher one is the newer, and
-    an entry with no time comes after the timed ones of its date. This is the order a refresh writes the log
-    in. An entry marked `unconfirmed` is something to check, and one dated after `as_of` has not happened:
-    neither is a change. `as_of` is the record's own unless one is given: a refresh reads the file's log up
-    to the day of the refresh.
+    Each is what `read_change` gives, with the entry's `date` and `sources`. Newest is by date, then by place
+    in the file: of two entries with one date, the higher one is the newer. A clock time never orders entries.
+    This is the one order of the log: a refresh writes it and a size limit cuts it the same way. An entry
+    marked `unconfirmed` is something to check, and one dated after `as_of` has not happened: neither is a
+    change. `as_of` is the record's own unless one is given: a refresh reads the file's log up to the day of
+    the refresh.
     """
     found, as_of = [], str(as_of or record["meta"].get("as_of") or "")
     for item in record["sections"].get("History", []):
         entry = read_entry(item)
         change = read_change(entry)
         if change and change["key"] == key and entry["confirmed"] and not (as_of and entry["date"] > as_of):
-            found.append(dict(change, date=entry["date"], time=entry["time"], sources=entry["sources"]))
-    return sorted(found, key=lambda change: (change["date"], change["time"] or ""), reverse=True)  # stable
+            found.append(dict(change, date=entry["date"], sources=entry["sources"]))
+    return sorted(found, key=lambda change: change["date"], reverse=True)  # stable: file order within a date
 
 
 def value_date(record, key, as_of=None):
@@ -788,13 +788,14 @@ def trim(text, max_chars):
 
     def drop_log():
         # One log entry at a time until the record fits or the log is gone: the change entries, oldest first,
-        # then the interaction entries, oldest first. Of two on one date, the lower in the file is the older.
+        # then the interaction entries, oldest first. Oldest is by date; of two on one date, the lower in the
+        # file is the older. A clock time never orders entries.
         while not fits():
-            log = [(read_change(entry) is None, entry["date"], entry["time"] or "", -n) for n, entry in
+            log = [(read_change(entry) is None, entry["date"], -n) for n, entry in
                    enumerate(read_entry(i) for i in sections.get("History", [])) if entry["date"] and not scheduled(entry)]
             if not log:
                 return
-            del sections["History"][-min(log)[3]]
+            del sections["History"][-min(log)[2]]
             if not sections["History"]:
                 drop_section("History")
 
@@ -921,18 +922,13 @@ def _item(item):
     return _same(split_label(str(item))[0])
 
 
-def _logged(log, date, time, key, kind, old, new, sources):
+def _logged(date, key, kind, old, new, sources):
     """The change entry `merge` writes: `change_line`, with every source tag given. Raises WhomError as it does.
 
-    The entry must read as the newest change to its key. `log` holds the key's change entries in the file. When
-    one of its date has a time, the entry takes the latest such time, or its own `time` if that is later: an
-    entry with no time would come after a timed one (`changes`).
+    It has a date and never a time: the refresh saw no clock, and a time does not order the log.
     """
     line = change_line(date, key, kind, old, new, sources[0]["label"])
-    time = max([change["time"] or "" for change in log if change["date"] == date] + [time or ""])
-    words = line[len("- %s" % date): _tag_run(line)[0]]
-    tags = " ".join("[%s %s]" % (source["label"], source["date"]) for source in sources)
-    return "- %s%s%s %s" % (date, " " + time if time else "", words, tags)
+    return line[: _tag_run(line)[0]] + " " + " ".join("[%s %s]" % (source["label"], source["date"]) for source in sources)
 
 
 def _evidence_for(change):
@@ -985,7 +981,7 @@ def _refresh_value(key, record, held, offered, evidence, known, seen, today):
     last = (log[0]["new"] or "") if log else ("" if _blank(seen) else _seen(seen, held)) if known else held
     if _same(last) != _same(held):
         kind = "removed" if not held else "changed" if last else "set"
-        entries = [_logged(log, today, None, key, kind, last, held, owner)]
+        entries = [_logged(today, key, kind, last, held, owner)]
         dated, removed = today, not held
     if _blank(offered):
         return None, entries  # a fresh record that lacks the key never removes it
@@ -998,10 +994,10 @@ def _refresh_value(key, record, held, offered, evidence, known, seen, today):
     empty = not held and not removed  # a key that has no value, and that nobody cleared
     if proof and (empty or not dated or proof["date"] > dated):
         kind = "changed" if held else "set"
-        written = _logged(log, proof["date"], proof["time"], key, kind, held, offered, proof["sources"] or refresh)
+        written = _logged(proof["date"], key, kind, held, offered, proof["sources"] or refresh)
         return offered, [written] + entries
     if not proof and empty:  # an undated value fills a blank
-        return offered, [_logged(log, today, None, key, "set", None, offered, refresh)] + entries
+        return offered, [_logged(today, key, "set", None, offered, refresh)] + entries
     return None, entries
 
 
@@ -1024,11 +1020,11 @@ def _refresh_list(key, record, held, offered, evidence, known, seen, today):
             was[_item(text)] = text
         for item in value:
             if _item(item) not in was and last.get(_item(item), {}).get("kind") != "added":
-                entries.insert(0, _logged(log, today, None, key, "added", None, item, owner))
+                entries.insert(0, _logged(today, key, "added", None, item, owner))
                 last[_item(item)] = {"kind": "added", "date": today}
         for name, item in reversed(list(was.items())):
             if name not in listed and last.get(name, {}).get("kind") != "removed":
-                entries.insert(0, _logged(log, today, None, key, "removed", item, None, owner))
+                entries.insert(0, _logged(today, key, "removed", item, None, owner))
                 last[name] = {"kind": "removed", "date": today}
     found, gained = _last_named(evidence), False
     for item in _items_of(offered):
@@ -1038,9 +1034,9 @@ def _refresh_list(key, record, held, offered, evidence, known, seen, today):
         gone = last[name] if last.get(name, {}).get("kind") == "removed" else None
         proof = found[name] if found.get(name, {}).get("kind") == "added" and _evidence_for(found[name]) else None
         if proof and (not gone or proof["date"] > gone["date"]):
-            entries.insert(0, _logged(log, proof["date"], proof["time"], key, "added", None, item, proof["sources"] or refresh))
+            entries.insert(0, _logged(proof["date"], key, "added", None, item, proof["sources"] or refresh))
         elif not proof and not gone:  # undated: it adds, and never adds back
-            entries.insert(0, _logged(log, today, None, key, "added", None, item, refresh))
+            entries.insert(0, _logged(today, key, "added", None, item, refresh))
         else:
             continue
         listed[name] = item
@@ -1158,8 +1154,7 @@ def merge(file, fresh, last_seen=None):
             used.append(int(entry["id"][1:]))
 
     # --- History, the file's lines: the log and the owner's labelled lines stay.
-    # The change entries written now go first: of two entries with one date, the higher one is the newer.
-    loose, labelled, dated, logged = [], [], [(_read(line, read_entry), [line]) for line in change_entries], set()
+    loose, labelled, dated, logged = [], [], [], set()
     for first, rest in _items(by_name.get("History", [])):
         entry = _read(first, read_entry)
         if entry is None:
@@ -1174,7 +1169,7 @@ def merge(file, fresh, last_seen=None):
                 settled.add(_same(entry["text"]))  # a kept or dropped promise is not found again
 
     # --- History, the fresh lines: summary lines, suggestions, what is scheduled, and new log entries.
-    summary, suggested = [], []
+    summary, suggested, added = [], [], []
     for first, rest in _items(fresh_sections.get("History", [])):
         entry = _read(first, read_entry)
         if entry is None:
@@ -1184,13 +1179,16 @@ def merge(file, fresh, last_seen=None):
             if read_change(entry):
                 continue  # a change entry in a fresh record is evidence, read above. It is never copied
             if key not in logged:
-                dated.append((entry, [first] + rest))
+                added.append((entry, [first] + rest))
                 logged.add(key)
         elif not entry["label"]:
             summary += [first] + rest
         elif not entry["confirmed"]:
             suggested += [first] + rest  # a labelled line without the mark would pass for the owner's
-    dated.sort(key=lambda pair: (pair[0]["date"], pair[0]["time"] or ""), reverse=True)  # newest first
+    # The one order of the log: by date, then by place, the higher line being the newer. A clock time never
+    # orders entries. What is new goes above what the file has for its date, the change entries written now first.
+    dated = [(_read(line, read_entry), [line]) for line in change_entries] + added + dated
+    dated.sort(key=lambda pair: pair[0]["date"], reverse=True)  # stable
     history = loose + summary + suggested + changed + labelled + filed + [line for _, lines in dated for line in lines]
 
     # --- Open, the fresh lines: only what is new, and only marked unconfirmed.

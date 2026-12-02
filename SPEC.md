@@ -344,13 +344,12 @@ sentences:
   that does not read back as the change it records; an old value that
   contains `` ` to `` cannot be written in one.
 - A consumer finds the newest change to a key among the change entries
-  that are confirmed and not dated after `as_of`. The order is one rule,
-  the same one a refresh writes the log in (section 11.3) and a size limit
-  cuts it in (section 10): by date, then by time, then by place in the
-  file. Of two entries with the same date, the one with the later time is
-  the newer, and an entry with no time comes after the timed ones. Of two
-  with the same date and time, or the same date and no time, the one
-  higher in the file is the newer.
+  that are confirmed and not dated after `as_of`. Log entries have one
+  order, the same one a refresh writes the log in (section 11.3) and a
+  size limit cuts it in (section 10): by date, then by place in the file.
+  Of two entries with the same date, the one higher in the file is the
+  newer. A time on an entry is ignored for ordering: it says when
+  something happened, and not every entry has one.
 - The date a value dates from is the date of that newest change entry for
   its key. With no change entry it is `since`, and with no `since` it is
   `as_of`.
@@ -672,10 +671,10 @@ step drops everything it names at once:
 
 1. Log entries (dated History entries that are not scheduled), one at a
    time: change entries first, oldest first, then interaction entries
-   (the other log entries), oldest first. Oldest is by date, then by
-   time; on one date, an entry with no time goes before one with a time.
-   Of two entries with the same date and time, the one lower in the log
-   goes first, since the log is newest first.
+   (the other log entries), oldest first. Oldest is by date. Of two
+   entries with the same date, the one lower in the log goes first, since
+   the log is newest first. A time on an entry is ignored for ordering
+   (section 5.2).
 2. The remaining History lines that are not scheduled entries and not
    `Next:` lines.
 3. Open lines marked `done` or `dropped`.
@@ -821,13 +820,15 @@ A program that refreshes a file:
 - MUST write History in this order: summary lines; labeled lines, its own
   first and then the owner's in the order they had; dated entries, newest
   first. Of its own labeled lines, the `Changed:` lines come last, in the
-  order section 3 lists the person keys. A change entry the program writes
-  MUST read as the newest change to its key by the rule of section 5.2.
-  It goes above the other entries of its date and time. When the file
-  already has a change entry for the key on that date with a time, the new
-  entry takes the latest such time, or its own if that is later, since an
-  entry with no time would come after a timed one. Text in History that is
-  not a list item stays at the top of the section.
+  order section 3 lists the person keys. Text in History that is not a
+  list item stays at the top of the section.
+- MUST order dated entries by date, then by place (section 5.2): entries
+  of one date keep the order they had, whatever times they give. An entry
+  the program adds goes above every entry the file has for that date, a
+  change entry above any other entry it adds, so a change entry it writes
+  reads as the newest change to its key.
+- MUST NOT write a time in a change entry. A refresh did not see the
+  moment of the change, and a time in the evidence is not copied.
 - MUST NOT change the `# ` heading, even when `name` changes. The heading
   is the owner's line.
 - MUST NOT add an Open line or a labeled History line without
@@ -950,8 +951,8 @@ file, so a fresh record cannot pass as the owner.
 - Evidence dated later than the date the file's value dates from (section
   5.2) replaces the value. Evidence of the same date or an earlier one
   MUST NOT replace it, and then nothing is written.
-- The program MUST write a change entry with the date, the time if there
-  is one, and the source tags of the evidence. Its old value MUST be the value the file held, never
+- The program MUST write a change entry with the date and the source tags
+  of the evidence. Its old value MUST be the value the file held, never
   the old value the fresh entry states. The entry is a `Changed`, or a
   `Set` when the key had no value.
 

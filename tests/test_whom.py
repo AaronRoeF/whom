@@ -556,6 +556,25 @@ class SizeLimit(unittest.TestCase):
         for key in ("who", "open", "mutual"):
             self.assertEqual(partly[key], whom.to_json(FULL)[key])
 
+    def test_change_entries_go_oldest_first_and_a_time_does_not_order_them(self):
+        newest = "- 2026-11-25: Changed title from COO to Chair. [contacts 2026-11-25]"
+        upper = "- 2026-11-20: Changed title from CEO to COO. [contacts 2026-11-20]"
+        lower = "- 2026-11-20 23:00: Changed title from Founder to CEO. [contacts 2026-11-20]"  # later by the clock
+        oldest = "- 2026-11-10: Set org to Fernlight. [contacts 2026-11-10]"
+        entries = [newest, upper, lower, oldest]
+        record = whom.serve(maya_file(entries, title="Chair"))
+        self.assertEqual([line for line in record.splitlines() if line in entries], entries)  # precondition
+        left, size = [], len(record)
+        while len(left) < 5 and size > 0:
+            size -= 1
+            now = [line for line in whom.trim(record, size).splitlines() if line in entries]
+            if not left or now != left[-1]:
+                left.append(now)
+            if not now:
+                break
+        # Oldest first by date; on one date the lower line goes first, though its time is the later one.
+        self.assertEqual(left, [[newest, upper, lower], [newest, upper], [newest], []])
+
     def test_a_scheduled_entry_and_a_next_line_stay_until_history_goes(self):
         seen_without_history = False
         for size in range(len(FULL), 300, -25):
@@ -1298,22 +1317,33 @@ class Evidence(unittest.TestCase):
 
     def test_a_refresh_is_stable_when_a_timed_change_entry_shares_its_date(self):
         timed = "- 2026-12-01 09:00: Changed title from Founder to CEO. [contacts 2026-12-01]"
-        once = whom.merge(maya_file([timed], title="Chair", as_of="2026-12-01"), maya_fresh())
-        # The owner's entry takes the time of the entry it follows, so it reads as the newer of the two.
-        edit = "- 2026-12-01 09:00: Changed title from CEO to Chair. [owner 2026-12-01]"
-        self.assertEqual([line for line in once.splitlines() if "title from" in line], [edit, timed])
+        call = "- 2026-12-01 16:00: Call about the seed round. [calendar 2026-12-01]"
+        once = whom.merge(maya_file([call, timed], title="Chair", as_of="2026-12-01"), maya_fresh())
+        # The owner's entry carries no time: nobody saw a clock. It goes above every entry of its date, timed or
+        # not, and a time never orders entries, so it reads as the newest change.
+        edit = "- 2026-12-01: Changed title from CEO to Chair. [owner 2026-12-01]"
+        self.assertEqual([line for line in once.splitlines() if line.startswith("- 2026-12-01")], [edit, call, timed])
         self.assertEqual(whom.changes(whom.parse(once), "title")[0]["new"], "Chair")
         self.assertEqual(whom.merge(whom.merge(once, maya_fresh()), maya_fresh()), once)
         self.assertEqual(whom.lint(once, file=True), [])
-        # Timed evidence keeps its time, and an owner's edit of the same day still reads as the newer.
+        # Timed evidence: the entry the refresh writes has the date and the source, and no time.
         fresh = maya_fresh("- 2026-12-01 10:30: Changed title from Founder to CEO. [contacts 2026-12-01]", title="CEO")
         once = whom.merge(maya_file(), fresh)
-        self.assertIn("- 2026-12-01 10:30: Changed title from Founder to CEO. [contacts 2026-12-01]", once)
+        self.assertEqual(self.log(once), ["- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]"])
+        self.assertNotIn("10:30", once)
         self.assertEqual(whom.merge(once, fresh), once)
         edited = whom.merge(swap(once, "title: CEO", "title: Chair"), fresh)
-        self.assertIn("- 2026-12-01 10:30: Changed title from CEO to Chair. [owner 2026-12-01]", edited)
-        self.assertIn("\ntitle: Chair\n", edited)
+        self.assertEqual(self.log(edited), ["- 2026-12-01: Changed title from CEO to Chair. [owner 2026-12-01]",
+                                            "- 2026-12-01: Changed title from Founder to CEO. [contacts 2026-12-01]"])
         self.assertEqual(whom.merge(edited, fresh), edited)
+
+    def test_a_new_entry_goes_above_the_entries_the_file_has_for_its_date(self):
+        held = ["- 2026-11-30 18:00: Dinner. [calendar 2026-11-30]", "- 2026-11-30: Email about the round. [mail 2026-11-30]"]
+        fresh = maya_fresh("- 2026-11-30 08:00: Breakfast call. [calendar 2026-11-30]")
+        once = whom.merge(maya_file(held, as_of="2026-11-30"), fresh)
+        self.assertEqual([line for line in once.splitlines() if line.startswith("- 2026-11-30")],
+                         ["- 2026-11-30 08:00: Breakfast call. [calendar 2026-11-30]"] + held)  # the time does not order
+        self.assertEqual(whom.merge(once, fresh), once)
 
     def test_the_log_says_what_was_last_written_before_a_last_seen_value_does(self):
         file = maya_file(["- 2026-11-01: Changed title from Founder to CEO. [contacts 2026-11-01]"], title="Chair")
@@ -1765,15 +1795,14 @@ class Changes(unittest.TestCase):
         self.assertEqual(whom.changes(record, "org"), [])
         self.assertEqual([c["date"] for c in whom.changes(record, None)], ["2026-11-10"])  # the Private changes
 
-    def test_of_two_changes_on_one_date_the_one_with_the_later_time_is_current(self):
+    def test_a_time_never_orders_two_changes_on_one_date(self):
         maya = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",
                     "- 2026-11-27: Changed title from COO to Chair. [contacts 2026-11-27]\n"
-                    "- 2026-11-27 09:00: Changed title from Founder to CEO. [contacts 2026-11-27]\n"
-                    "- 2026-11-27 14:00: Changed title from CEO to COO. [contacts 2026-11-27]\n")
+                    "- 2026-11-27 09:00: Changed title from CEO to COO. [contacts 2026-11-27]\n"
+                    "- 2026-11-27 14:00: Changed title from Founder to CEO. [contacts 2026-11-27]\n")
         self.assertEqual(whom.lint(maya), [])
-        # By date, then by time, then by place in the file. An entry with no time comes after the timed ones of its date.
-        self.assertEqual([(c["time"], c["new"]) for c in whom.changes(whom.parse(maya), "title")],
-                         [("14:00", "COO"), ("09:00", "CEO"), (None, "Chair")])
+        # By date, then by place in the file: the higher line is the newer, whatever time a line gives.
+        self.assertEqual([c["new"] for c in whom.changes(whom.parse(maya), "title")], ["Chair", "COO", "CEO"])
 
     def test_an_unconfirmed_change_entry_does_not_date_a_value(self):
         text = swap(read("maya-torres.whom.md"), "- 2026-12-10: Fernlight board meeting. [texts 2026-11-21]\n",

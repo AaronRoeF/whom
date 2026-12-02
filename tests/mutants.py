@@ -43,8 +43,8 @@ MUTANTS = {
          'record["meta"] = dict(record["meta"])'),
     12: ('            if name.lower() not in omitted:\n                omitted.append(name.lower())',
          '            pass'),
-    13: ('del sections["History"][-min(log)[3]]',
-         'del sections["History"][-max(log)[3]]'),
+    13: ('del sections["History"][-min(log)[2]]',
+         'del sections["History"][-max(log)[2]]'),
     14: ('    for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):',
          '    out["everything"] = dict(meta)\n'
          '    for key in ("since", "fresh_until", "query", "candidates", "max_chars", "omitted", "purpose", "pinned"):'),
